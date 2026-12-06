@@ -69,6 +69,10 @@ button:hover{transform:translateY(-2px);background:#ffd98a}
 .views button:hover{transform:none;background:rgba(243,197,108,.18)}
 .views span{font-size:11px;letter-spacing:.22em;text-transform:uppercase;padding:9px 14px;opacity:.7;align-self:center}
 .views button.on{background:var(--gold);color:var(--ink)}
+.ghost{background:transparent;color:var(--paper);box-shadow:none;border:1px solid rgba(243,197,108,.6);font-size:12px;letter-spacing:.2em;padding:10px 18px;margin-top:14px}
+.ghost:hover{background:rgba(243,197,108,.18)}
+.ov h1.long{font-size:clamp(30px,6.2vw,84px)}
+body.touch .ov h1.long{font-size:clamp(24px,6.2vw,46px)}
 #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#120d0a;font-size:15px;letter-spacing:.4em;text-transform:uppercase;z-index:9}
 
 #tc{display:none}
@@ -101,7 +105,7 @@ body.touch .views span{padding:8px 8px;letter-spacing:.12em}
 body.touch button{font-size:14px;padding:12px 22px 12px 26px}
 body.touch .stats{gap:26px;margin:4px 0 18px}body.touch .stats b{font-size:26px}body.touch .stats div{font-size:10px}
 body.touch .ov>*{flex-shrink:0}
-@media (max-height:480px){body.touch .ov p{display:none}body.touch .ov h1{font-size:40px}body.touch .ov h2{font-size:26px}body.touch .thelp{margin-bottom:10px}}
+@media (max-height:480px){body.touch .ov p{display:none}body.touch .ov h1{font-size:34px}body.touch .ov .sub{margin:4px 0 8px}body.touch .views{margin-bottom:6px!important}body.touch .ov h2{font-size:26px}body.touch .thelp{margin-bottom:10px}}
 #bJump{position:absolute;right:calc(22px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:92px;height:92px;border-radius:50%;pointer-events:auto;
   border:2px solid rgba(243,197,108,.8);background:rgba(20,10,5,.36);color:var(--gold);display:flex;align-items:center;justify-content:center;font-size:13px;letter-spacing:.2em;text-transform:uppercase;padding-left:.2em;touch-action:none}
 #bJump.dn{background:rgba(243,197,108,.42);color:#fff;transform:scale(.94)}
@@ -135,17 +139,18 @@ body.touch .ov>*{flex-shrink:0}
 </div>
 <div id="fade"></div>
 <div class="ov on" id="title">
-  <h1>CLOUDSPIRE</h1>
-  <div class="sub">The Ten Bells</div>
-  <p>Three hundred metres of stone stand between one small monk and the summit shrine. The slope is kind at first. It does not stay kind. Ring each temple bell to mark your place — you have three lives, and when the third is spent the mountain sends you back to its foot. Glowing spirit stones mark harder side routes: catch the koi at the end of one to bank a perk.</p>
+  <h1 id="cName">CLOUDSPIRE</h1>
+  <div class="sub" id="cSub">The Ten Bells</div>
+  <p id="cBlurb"></p>
   <div class="keys"><span><b>W A S D</b>Move</span><span><b>Space</b>Jump (hold for height)</span><span><b>Mouse</b>Look</span><span><b>V</b>Switch view</span><span><b>G</b>Graphics</span><span><b>Esc</b>Pause</span></div>
   <div class="thelp">Left thumb moves · drag right side to look · hold Jump for height · tap a perk to use it</div>
   <div class="thelp" id="a2hs" style="display:none;color:var(--gold)"></div>
+  <div class="views" id="crs" style="margin-bottom:10px"><span>Course</span></div>
   <div class="views" style="margin-bottom:10px"><button id="vT" class="on">Third person</button><button id="vF">First person</button></div>
   <div class="views gfx"><span>Graphics</span><button id="qL">Low</button><button id="qH" class="on">High</button><button id="qU">Ultra</button></div>
   <button id="bStart">Begin the ascent</button>
 </div>
-<div class="ov" id="pause"><h2>A moment of stillness</h2><div class="sub">Paused</div><button id="bResume">Continue</button></div>
+<div class="ov" id="pause"><h2>A moment of stillness</h2><div class="sub">Paused</div><button id="bResume">Continue</button><button id="bBack" class="ghost">Return to the last bell · costs a life</button></div>
 <div class="ov" id="over"><h2>The mountain keeps its silence</h2><div class="sub">All three lives are spent</div>
   <div class="stats"><div><b id="oAlt">0 m</b>Highest point</div><div><b id="oBell">0</b>Bells rung</div></div>
   <button id="bAgain">Begin again</button></div>
@@ -165,13 +170,27 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // ───────────────────────── utilities
 const Q = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
+// ───────────────────────── the three courses (one is built per page load; ?c=spire|bamboo|wall)
+const COURSES = {
+  spire: { label: 'Spire', name: 'Cloudspire', sub: 'The Ten Bells', R0: 100, A: -0.8, B: 0.0021667, seed: 20261113, foot: 'The Foot of the Mountain',
+    blurb: 'Three hundred metres of stone stand between one small monk and the summit shrine. The slope is kind at first. It does not stay kind. A slip no longer ends you: you fall, you slide, and you stand up wherever the mountain catches you. Drop into the cloud sea and a life is gone; spend all three and you begin again at the foot. Glowing spirit stones mark harder side routes: catch the koi at the end of one to bank a perk.',
+    cps: ['Gate of First Breath', 'Hall of Quiet Stones', 'Terrace of Pines', 'Shrine of the Patient Wind', 'Hermitage of Echoes', 'Cloister of the Hanging Lamp', 'Sanctum of Thin Air', 'Vault of Sleeping Thunder', 'Eyrie of the Last Doubt', 'Threshold of Sky'] },
+  bamboo: { label: 'Bamboo', name: 'The Bamboo Sea', sub: 'Ten Bells in the Grove', R0: 34, A: -0.05, B: 0.00012, seed: 5150, foot: 'The Edge of the Grove',
+    blurb: 'A forest of stone columns and giant bamboo winds upward around the rock at its heart. The tops are broad and close at first. Higher up they thin, sway, and sink under your feet. Miss a jump and the lower canopy may catch you; fall past it into the cloud sea and a life is gone. Spend all three and you begin again at the edge of the grove.',
+    cps: ['Bell of Green Shade', 'Bell of the Split Culm', 'Bell of Dripping Leaves', 'Bell of the Leaning Stalk', 'Bell of Hollow Wind', 'Bell of the Quiet Canopy', 'Bell of Swaying Tops', 'Bell of Thin Stems', 'Bell of the Last Leaf', 'Bell Above the Grove'] },
+  wall: { label: 'Wall', name: 'The Leaning Wall', sub: 'Ten Bells on the Face', R0: 150, A: -1.05, B: 0.003, seed: 9091, foot: 'The Foot of the Wall',
+    blurb: 'A cliff studded with pegs: it leans back at the foot, stands upright in the middle, and hangs out over you at the top. War drums throw you upward and turn the route. Low down, a fall slides you onto the pegs beneath. Under the overhang there is nothing beneath you but cloud, and the cloud takes a life. Spend all three and you begin again at the foot.',
+    cps: ['First Peg Shrine', 'Shrine of Chalked Hands', 'Slab Hermitage', 'Shrine of the Long Reach', 'The Upright Cloister', 'Shrine of the Hanging Drum', 'Cell Beneath the Lip', 'Shrine of Held Breath', 'The Roof Chapel', 'Shrine of the Last Hold'] },
+};
+const CK = (() => { let c = Q.get('c'); if (!c) try { c = localStorage.getItem('cloudspire.c'); } catch (e) { } return COURSES[c] ? c : 'spire'; })(), CS = COURSES[CK];
+const VOID_Y = -9;   // below this you are in the cloud sea, and a life is gone
 const TAU = Math.PI * 2, UP = new THREE.Vector3(0, 1, 0);
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const _cr = mulberry(20261113), _vr = mulberry(777);
+const _cr = mulberry(CS.seed), _vr = mulberry(777);
 const cr = (a, b) => a + (b - a) * _cr();          // course rng (layout)
 const vr = () => _vr(), vrr = (a, b) => a + (b - a) * _vr(); // visual rng
 
@@ -187,9 +206,9 @@ function fbm(x, y, z, o) { let a = .5, s = 0, n = 0; for (let i = 0; i < o; i++)
 
 // ───────────────────────── the mountain's shape
 // A spire: radius shrinks with height (slab), goes vertical, then flares out again (overhang).
-const H = 300, R0 = 100;
-function baseR(y) { if (y < 0) return R0 - 0.8 * y; const yy = Math.min(y, H); return R0 - 0.8 * yy + 0.0021667 * yy * yy; }
-function slopeAt(y) { return -0.8 + 0.0043333 * y; }           // dR/dy : <0 slab, >0 overhang
+const H = 300, R0 = CS.R0;
+function baseR(y) { if (y < 0) return R0 + Math.min(CS.A, -0.15) * y; const yy = Math.min(y, H); return R0 + CS.A * yy + CS.B * yy * yy; }
+function slopeAt(y) { return CS.A + 2 * CS.B * y; }           // dR/dy : <0 slab, >0 overhang
 function wallR(th, y) {
   const k = clamp(baseR(y) / 70, 0.42, 1);
   return baseR(y) + k * (2.2 * Math.sin(3 * th + 0.019 * y) + 1.3 * Math.sin(5 * th - 0.015 * y + 1.7) + 0.7 * Math.sin(8 * th + 0.024 * y + 4.1));
@@ -217,8 +236,7 @@ const GRAV = 26, JUMP_V = 10.6, RUN = 6.4, BOUNCE = 16.5, PR = 0.34, PH = 1.55, 
 const airT = (rise, v = JUMP_V) => { const d = v * v - 2 * GRAV * rise; return d < 0 ? 0 : (v + Math.sqrt(d)) / GRAV; };
 const DIR = -1; // route winds toward decreasing angle = screen-right when facing the wall
 const CP_Y = Array.from({ length: 10 }, (_, i) => Math.round((i + 1) * H / 11));
-const CP_NAMES = ['Gate of First Breath', 'Hall of Quiet Stones', 'Terrace of Pines', 'Shrine of the Patient Wind', 'Hermitage of Echoes',
-  'Cloister of the Hanging Lamp', 'Sanctum of Thin Air', 'Vault of Sleeping Thunder', 'Eyrie of the Last Doubt', 'Threshold of Sky'];
+const CP_NAMES = CS.cps;
 
 // ───────────────────────── renderer
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -784,6 +802,19 @@ function flagLine(a, b, sag = 1.2) {
   }
 }
 M.cloth = Std({ vertexColors: true, roughness: 1 });
+const bambooTex = canvasTex(128, (g, S) => {     // one internode: pale ring and dark node line at the joint
+  g.fillStyle = '#e4e4e0'; g.fillRect(0, 0, S, S);
+  const rn = mulberry(31); for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(${rn() < .5 ? '255,255,255' : '90,90,80'},${0.04 + rn() * 0.07})`; g.fillRect(rn() * S, 0, 1 + rn() * 2, S); }
+  const gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, 'rgba(60,60,50,0)'); gr.addColorStop(0.75, 'rgba(60,60,50,0)'); gr.addColorStop(1, 'rgba(60,60,50,.4)'); g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 5, S, 9); g.fillStyle = '#55554a'; g.fillRect(0, 0, S, 5);
+}, true);
+const leafTex = canvasTex(256, (g, S) => {       // a spray of bamboo leaves, twig end at the left
+  const rn = mulberry(77); g.strokeStyle = '#7a8a3a'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, S / 2); g.quadraticCurveTo(S * 0.5, S * 0.42, S * 0.9, S * 0.5); g.stroke();
+  for (let i = 0; i < 16; i++) { const u = 0.1 + i * 0.052, x = u * S, y = S * (0.5 - 0.08 * Math.sin(u * 3)), a = (i % 2 ? 1 : -1) * (0.4 + rn() * 0.55), L = S * (0.2 + rn() * 0.13), gv = 120 + rn() * 90 | 0;
+    g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = `rgb(${gv * 0.55 | 0},${gv},${gv * 0.3 | 0})`; g.beginPath(); g.ellipse(L / 2, 0, L / 2, L * 0.09, 0, 0, TAU); g.fill(); g.restore(); }
+}, true); leafTex.wrapS = leafTex.wrapT = THREE.ClampToEdgeWrapping;
+M.bamboo = Std({ vertexColors: true, roughness: 0.42, map: bambooTex });
+M.leaf = Std({ vertexColors: true, roughness: 0.8, map: leafTex, alphaTest: 0.4, side: THREE.DoubleSide });
 const tufts = [];   // grass tuft positions gathered while building, instanced later
 function lantern(bag, F, x, y, z) {
   P(bag, 'plaster', box(0.36, 0.14, 0.36), F, x, y + 0.07, z, C.pale); P(bag, 'plaster', cyl(0.07, 0.1, 0.7, 8), F, x, y + 0.49, z, C.pale);
@@ -840,7 +871,7 @@ function addTufts(pl, n, ext) { if (pl.y > 150) return; for (let i = 0; i < n; i
 function buildStatic(pl) {
   const s = slopeAt(pl.y), over = s >= 0.12, F = frame(pl.th, pl.rho, pl.y), { hw, hd } = pl, r = vr();
   let ext = 0; if (!over) ext = clamp(-hd - Math.min(lw(pl, -hw, pl.y - 0.2), lw(pl, 0, pl.y - 0.2), lw(pl, hw, pl.y - 0.2)) + 0.6, 0.3, 5.2);
-  const type = over ? (r < 0.4 ? 'deck' : r < 0.65 ? 'censer' : r < 0.85 ? 'logs' : 'rock') : s < -0.3 ? (r < 0.45 ? 'rock' : r < 0.75 ? 'cut' : r < 0.9 ? 'deck' : 'logs') : (r < 0.25 ? 'rock' : r < 0.48 ? 'cut' : r < 0.7 ? 'deck' : r < 0.82 ? 'logs' : 'lotus');
+  const type = pl.look ? pl.look : over ? (r < 0.4 ? 'deck' : r < 0.65 ? 'censer' : r < 0.85 ? 'logs' : 'rock') : s < -0.3 ? (r < 0.45 ? 'rock' : r < 0.75 ? 'cut' : r < 0.9 ? 'deck' : 'logs') : (r < 0.25 ? 'rock' : r < 0.48 ? 'cut' : r < 0.7 ? 'deck' : r < 0.82 ? 'logs' : 'lotus');
   if (type === 'rock') {
     pl.h = 0.6; P(W, 'rock', ledgeGeo(hw, hd, ext, vrr(0.8, 1.5)), F, 0, 0, 0, stoneCol(pl.y, vrr(0.8, 1.0))); addTufts(pl, 5, ext);
     if (over) { for (const sx of [-1, 1]) P(W, 'iron', box(0.1, 0.06, 2 * hd + 0.5), F, sx * hw * 0.7, 0.02, 0, C.iron); chains(pl, F); }
@@ -863,6 +894,16 @@ function buildStatic(pl) {
     for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; P(W, 'plaster', sph(1, 10, 8), F, Math.cos(a) * A * 0.86, -0.2, Math.sin(a) * B * 0.86, i % 2 ? C.pale : C.white, 0.5, -a + Math.PI / 2, 0, 0.26 * A, 0.2, 0.1); }
     P(W, 'stone', box(0.7, 0.42, hd - zi + 0.3), F, 0, -0.92, (zi + hd * 0.3) / 2, stoneCol(pl.y, 0.9)); P(W, 'stone', box(0.55, 0.4, (hd - zi) * 0.55), F, 0, -1.33, zi + (hd - zi) * 0.27, stoneCol(pl.y, 0.8));
     P(W, 'gold', new THREE.TorusGeometry(0.44, 0.03, 6, 20), F, 0, -0.7, 0, C.gold, Math.PI / 2, 0, 0, A, B, 1);
+  } else if (type === 'peg') {   // a half-log driven into the face, flat side up
+    pl.h = 0.5; const zi = Math.max(lw(pl, 0, pl.y - 0.3) - 0.5, hd - 7), L = hd - zi, zc = (hd + zi) / 2;
+    P(W, 'wood', new THREE.CylinderGeometry(1, 1, 1, 14, 1, false, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2), F, 0, 0, zc, woodTone(), 0, 0, 0, hw, 0.55, L);
+    P(W, 'wood', plank(2 * hw * 0.99, 0.05, L), F, 0, -0.025, zc, woodTone());
+    P(W, 'iron', box(2 * hw + 0.05, 0.07, 0.14), F, 0, -0.02, hd - 0.2, C.iron); P(W, 'gold', sph(0.1, 10, 8), F, 0, -0.27, hd + 0.01, C.gold); P(W, 'iron', box(2 * hw + 0.5, 0.9, 0.1), F, 0, -0.3, zi + 0.52, C.iron);
+  } else if (type === 'pin') {   // a bronze nail-head on a shaft
+    pl.h = 0.42; const zi = Math.max(lw(pl, 0, pl.y - 0.3) - 0.5, hd - 7), A = hw * 1.16, B = hd * 1.16;
+    P(W, 'bronze', cyl(1, 0.9, 0.16, 22), F, 0, -0.08, 0, C.bronze, 0, 0, 0, A, 1, B); P(W, 'bronze', sph(1, 16, 10), F, 0, -0.16, 0, 0x8a6a3a, 0, 0, 0, A * 0.82, 0.3, B * 0.82);
+    P(W, 'gold', new THREE.TorusGeometry(1, 0.04, 6, 24), F, 0, -0.02, 0, C.gold, Math.PI / 2, 0, 0, A, B, 1);
+    beam(W, 'bronze', F, [0, -0.32, 0], [0, -0.32, zi], 0.12, C.bronze, true); P(W, 'iron', box(0.6, 0.6, 0.1), F, 0, -0.32, zi + 0.52, C.iron);
   } else {  // censer: a great bronze dish hung on chains
     pl.h = 0.5; const A = hw * 1.24, B = hd * 1.24;
     P(W, 'bronze', new THREE.LatheGeometry([[0.0, -0.62], [0.35, -0.6], [0.7, -0.46], [0.98, -0.2], [1.06, -0.04], [1.0, 0]].map(p => new THREE.Vector2(p[0], p[1])), 30), F, 0, 0, 0, C.bronze, 0, 0, 0, A, 1, B);
@@ -904,7 +945,7 @@ function buildDrum(pl) {
   P(W, 'lacquer', cyl(r * 0.87, r * 0.87, 0.04, 28), F, 0, -0.02, 0, C.skin); P(W, 'lacquer', cyl(0.42, 0.42, 0.02, 20), F, 0, 0.005, 0, C.red);
   for (const yy of [-0.06, -0.84]) { P(W, 'gold', new THREE.TorusGeometry(r * 0.88, 0.035, 6, 28), F, 0, yy, 0, C.gold, Math.PI / 2); for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; P(W, 'gold', sph(0.05, 6, 5), F, Math.cos(a) * r * 0.91, yy - 0.09 * Math.sign(yy + 0.4), Math.sin(a) * r * 0.91, C.gold); } }
   const sp = { th: pl.th, rho: pl.rho, y: pl.y - 0.9, hw: 1.2, hd: 1.2, h: 0.2 }; P(W, 'wood', box(2.6, 0.16, 2.6), F, 0, -0.98, 0, C.woodDark);
-  if (slopeAt(pl.y) < 0.12) struts(sp, frame(pl.th, pl.rho, pl.y - 0.9), 1.8); else chains({ ...sp, y: pl.y - 0.95 }, frame(pl.th, pl.rho, pl.y - 0.95));
+  if (pl.free) stoneColumn(W, F, 1.25, pl.y + 46, -1.0, pl.y); else if (slopeAt(pl.y) < 0.12) struts(sp, frame(pl.th, pl.rho, pl.y - 0.9), 1.8); else chains({ ...sp, y: pl.y - 0.95 }, frame(pl.th, pl.rho, pl.y - 0.95));
 }
 const bellGeo = new THREE.LatheGeometry([[0.02, 0], [0.16, -0.04], [0.26, -0.18], [0.3, -0.5], [0.33, -0.78], [0.41, -0.96], [0.45, -0.98]].map(p => new THREE.Vector2(p[0], p[1])), 32);
 const mBronze = Std({ color: 0xa8742c, metalness: 0.95, roughness: 0.36, side: THREE.DoubleSide, normalMap: TX.plaster.nrm, normalScale: NS(0.25) });
@@ -1005,17 +1046,127 @@ function buildSummit(thEnd) {
     beam(W, 'wood', null, [px, H - 0.2, pz], [px, H + 3.4, pz], 0.07, C.woodDark, true); flagLine(top, new THREE.Vector3(px, H + 3.4, pz), 1.8);
   }
 }
+// ───────────────────────── free-standing pillars (the bamboo course)
+const BAMB = [[0.2, 0.4, 0.1], [0.26, 0.46, 0.12], [0.16, 0.34, 0.1], [0.36, 0.48, 0.14]];
+function culmGeo(r, L) { const g = new THREE.CylinderGeometry(r, r * 1.1, L, 10, 1, true).translate(0, -L / 2, 0), uv = g.attributes.uv, o = vr(), k = L / (r * 6 + 0.6); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * k + o); return g; }
+function leafSpray(bag, F, x, y, z, a, s, col) { P(bag, 'leaf', new THREE.PlaneGeometry(1, 0.6).translate(0.5, 0, 0), F, x, y, z, col, vrr(-0.5, 0.5), a, vrr(-0.5, 0.1), s, s, s); }
+function culm(bag, F, x, z, r, top, L, col, leaves = 2) {
+  P(bag, 'bamboo', culmGeo(r, L), F, x, top, z, col, 0, vr() * TAU, 0);
+  P(bag, 'wood', cyl(r * 0.99, r * 0.99, 0.03, 10), F, x, top - 0.015, z, 0xd9cfa0); P(bag, 'wood', cyl(r * 0.62, r * 0.62, 0.034, 10), F, x, top - 0.015, z, 0x9c8f5e);
+  for (let i = 0; i < leaves; i++) { const a = vr() * TAU; leafSpray(bag, F, x + Math.cos(a) * r, top - vrr(0.9, 5.5), z - Math.sin(a) * r, a, vrr(1.2, 2.1), [vrr(0.75, 1), vrr(0.85, 1.1), vrr(0.6, 0.8)]); }
+}
+function stoneColumn(bag, F, r, L, y0, yy) { P(bag, 'rock', new THREE.CylinderGeometry(r * 1.06, r * 1.18, L, 8, Math.max(1, Math.round(L / 9))).translate(0, -L / 2, 0), F, 0, y0, 0, stoneCol(yy, vrr(0.74, 0.96)), 0, vr() * TAU, 0); }
+function buildPillar(pl) {
+  if (pl.kind === 'drum') { buildDrum(pl); return; }
+  const bag = pl.dyn ? new Bag() : W, F = pl.dyn ? null : frame(pl.th, pl.rho, pl.y), L = pl.y + 46, r = pl.r, lk = pl.look;
+  if (lk === 'stone') {
+    stoneColumn(bag, F, r, L, -0.1, pl.y); P(bag, 'stone', cyl(r * 1.08, r * 1.04, 0.14, 8), F, 0, -0.07, 0, stoneCol(pl.y, 1.02), 0, vr() * TAU, 0);
+    if (!pl.dyn && pl.y < 150) for (let i = 0; i < 3; i++) { const a = vr() * TAU, q = r * vrr(0.5, 0.95), w = l2w(pl, Math.cos(a) * q, Math.sin(a) * q); tufts.push([w.x, pl.y - 0.02, w.z, vrr(0.2, 0.36)]); }
+  } else if (lk === 'bundle') {       // seven culms lashed together under a woven lid
+    const rc = r * 0.36; culm(bag, F, 0, 0, rc * 1.05, -0.05, L, BAMB[0], 0);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.3; culm(bag, F, Math.cos(a) * r * 0.66, Math.sin(a) * r * 0.66, rc, -0.05, L, BAMB[(i + 1) % 4], i % 3 ? 0 : 1); }
+    P(bag, 'wood', cyl(r, r, 0.07, 16), F, 0, -0.035, 0, 0xcdbf8e);
+    for (const yy of [-0.45, -2.4, -7]) P(bag, 'cloth', new THREE.TorusGeometry(r, 0.055, 6, 18), F, 0, yy, 0, C.rope, Math.PI / 2);
+  } else {
+    const col = pl.kind === 'sink' ? [0.78, 0.7, 0.3] : pl.kind === 'crumble' ? [0.62, 0.5, 0.3] : BAMB[(vr() * 4) | 0]; culm(bag, F, 0, 0, r, 0, L, col, pl.wild ? 0 : 2);
+    if (pl.kind === 'sink') P(bag, 'cloth', new THREE.TorusGeometry(r * 1.03, 0.05, 6, 16), F, 0, -0.4, 0, C.red, Math.PI / 2);
+    if (pl.kind === 'drift') P(bag, 'cloth', new THREE.TorusGeometry(r * 1.03, 0.04, 6, 16), F, 0, -0.4, 0, 0xf4f1e6, Math.PI / 2);
+    if (pl.wild) { P(bag, 'bamboo', new THREE.ConeGeometry(r, 2.2, 8, 1, true).translate(0, 1.1, 0), F, 0, 0, 0, col); for (let i = 0; i < 7; i++) { const a = vr() * TAU; leafSpray(bag, F, Math.cos(a) * r * 0.5, vrr(-5, 1.6), -Math.sin(a) * r * 0.5, a, vrr(1.6, 2.8), [vrr(0.75, 1), vrr(0.85, 1.1), vrr(0.6, 0.8)]); } }
+  }
+  if (pl.dyn) dynGroup(bag, pl);
+}
+function buildBellPillar(pl) {        // a checkpoint in the grove: a great stone column with a bell pavilion on top
+  const F = frame(pl.th, pl.rho, pl.y), L = pl.y + 46, { hw, hd } = pl, px = 1.9, q = 1.25;
+  P(W, 'stone', box(2 * hw + 0.1, 0.3, 2 * hd + 0.1), F, 0, -0.15, 0, C.pave); P(W, 'stone', roughBox(2 * hw - 0.1, 0.7, 2 * hd - 0.1, 0.03), F, 0, -0.65, 0, C.pale);
+  P(W, 'rock', new THREE.CylinderGeometry(1, 1.1, L, 8, Math.round(L / 9) + 1).translate(0, -L / 2, 0).rotateY(Math.PI / 8), F, 0, -0.9, 0, stoneCol(pl.y, 0.84), 0, 0, 0, hw * 1.12, 1, hd * 1.12);
+  P(W, 'cloth', box(2.6, 0.025, 1.7), F, -1.3, 0.012, 0, C.carpet);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { column(W, F, px + sx * q, sz * q, 3.3, 0.15); const w = l2w(pl, px + sx * q, sz * q); addPlat({ kind: 'solid', th: Math.atan2(w.z, w.x), rho: Math.hypot(w.x, w.z), y: pl.y + 3.3, h: 3.3, hw: 0.2, hd: 0.2 }, false); }
+  for (const sz of [-1, 1]) P(W, 'lacquer', box(2 * q + 0.5, 0.2, 0.2), F, px, 3.2, sz * q, C.darkRed); for (const sx of [-1, 1]) P(W, 'lacquer', box(0.2, 0.2, 2 * q + 0.5), F, px + sx * q, 3.2, 0, C.darkRed);
+  P(W, 'wood', plank(0.18, 0.18, 2 * q), F, px, 3.05, 0, C.woodDark); roof(W, F, px, 3.4, 0, 4.4, 4.4, false); P(W, 'gold', sph(0.16), F, px, 4.95, 0, C.gold);
+  const flames = [];
+  for (const sz of [-1, 1]) { const bx = -hw + 0.7, bz = sz * (hd - 0.6); P(W, 'plaster', cyl(0.2, 0.28, 0.7, 10), F, bx, 0.35, bz, C.pale); P(W, 'bronze', new THREE.LatheGeometry([[0.16, 0], [0.34, 0.12], [0.42, 0.3], [0.38, 0.32]].map(p => new THREE.Vector2(p[0], p[1])), 14), F, bx, 0.7, bz, C.bronze);
+    const fm = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.75, 8).translate(0, 0.37, 0), mFlame), w = l2w(pl, bx, bz); fm.position.set(w.x, pl.y + 0.95, w.z); fm.visible = false; scene.add(fm); flames.push(fm); }
+  lantern(W, F, hw - 0.45, 0, -hd + 0.45);
+  const pivot = new THREE.Group(), bw = l2w(pl, px, 0), bell = new THREE.Mesh(bellGeo, mBronze); bell.castShadow = true; bell.scale.setScalar(1.25); pivot.add(bell);
+  pivot.position.set(bw.x, pl.y + 2.98, bw.z); pivot.rotation.y = Math.PI / 2 - pl.th; scene.add(pivot);
+  const lp = l2w(pl, 0, 0); temples.push({ pl, pivot, flames, lit: false, swing: 0, light: new THREE.Vector3(lp.x, pl.y + 2.2, lp.z) });
+}
+// room for something of half-size r at this spot? (keeps clear of every platform's footprint and the air a jump onto it needs)
+function platClear(x, y, z, r, skip = [], pad = 0.9) {
+  for (const q of plats) { if (skip.includes(q)) continue; const lo = (q.y0 !== undefined ? Math.min(q.y0, q.y) : q.y) - (q.free ? 0.5 : q.h) - 4.3, hi = (q.y1 !== undefined ? q.y1 : q.y) + 4.7; if (y < lo || y > hi) continue;
+    for (const th of q.thB !== undefined ? [q.thA, (q.thA + q.thB) / 2, q.thB] : [q.th]) { const cx = q.rho * Math.cos(th), cz = q.rho * Math.sin(th), s = Math.sin(th), c = Math.cos(th), dx = x - cx, dz = z - cz; if (Math.abs(dx * s - dz * c) < q.hw + r + pad && Math.abs(dx * c + dz * s) < q.hd + r + pad - 0.3) return false; } }
+  return true;
+}
+// the spire is kinder low down: rock shelves step down the slab below the route, so a slip there costs height, not a life
+function catchLedges() {
+  const rn = mulberry(99);
+  for (let i = 3; i < route.length - 1; i++) {
+    const a = route[i]; if (a.kind !== 'static' || a.y > 150 || slopeAt(a.y) > -0.22 || rn() > lerp(0.75, 0.2, a.y / 150)) continue;
+    let y = a.y, out = a.rho + a.hd; const n = rn() < 0.45 ? 2 : 1, side = rn() < 0.5 ? -1 : 1, skip = [a];
+    for (let k = 0; k < n; k++) {
+      y -= 1.3 + rn() * 0.45; const hw = 0.95 + rn() * 0.5, hd = 0.8 + rn() * 0.25, th = a.th - side * (a.hw * 0.45 + k * 0.9) / a.rho, rho = Math.max(maxWall(th, y, hw, 2.6) + 0.2 + hd, out + hd * 0.4);
+      if (y < 3 || !platClear(rho * Math.cos(th), y, rho * Math.sin(th), hw, skip, 0.25)) break;
+      const pl = addPlat({ kind: 'static', th, rho, y, hw, hd, ledge: true, look: rn() < 0.6 ? 'rock' : 'cut' }, false); buildStatic(pl); out = rho + hd; skip.push(pl);
+    }
+  }
+  for (let i = 1; i < route.length - 1; i++) {      // and a shelf under most of the low gaps
+    const a = route[i], b = route[i + 1]; if (a.kind !== 'static' && a.kind !== 'start' || b.kind !== 'static' || b.y > 150 || slopeAt(b.y) > -0.22 || rn() > lerp(0.8, 0.15, b.y / 150)) continue;
+    const thA = a.th + DIR * a.hw / a.rho, thB = b.th - DIR * b.hw / b.rho, th = (thA + thB) / 2, gapW = Math.abs(thB - thA) * a.rho, y = Math.min(a.y, b.y) - 1.35 - rn() * 0.4, hw = gapW / 2 + 0.5, hd = 0.85 + rn() * 0.3;
+    const rho = Math.max(maxWall(th, y, hw, 2.6) + 0.2 + hd, Math.min(a.rho, b.rho) - 0.3);
+    if (y < 1.2 || !platClear(rho * Math.cos(th), y, rho * Math.sin(th), hw, [a, b], 0.25)) continue;
+    buildStatic(addPlat({ kind: 'static', th, rho, y, hw, hd, ledge: true, look: rn() < 0.6 ? 'rock' : 'cut' }, false));
+  }
+}
+// ───────────────────────── the bamboo course: pillar tops spiralling in toward the central rock
+function genBamboo() {
+  const CONE = 64, rb = y => baseR(Math.min(y, H)) + 5 + CONE * (1 - Math.min(y, H) / H);
+  let th = 0, y = 2, prev = addPlat({ kind: 'start', th, y, hw: 7, hd: 4.2, h: y + 46, rho: rb(2), free: true, inX0: 3.2 }); buildStart(prev);
+  let cp = 0, boost = false, lastSp = -9, wob = cr(0, TAU), guard = 0;
+  while (guard++ < 3000) {
+    if (y >= 298.4) break;
+    const t = clamp(y / H, 0, 1), nextCp = cp < 10 ? CP_Y[cp] : 1e9;
+    let rise = boost ? cr(3.3, 3.9) : lerp(0.7, 1.3, t) * cr(0.75, 1.12);
+    if (y + rise >= nextCp - 0.15) {                         // a bell pillar
+      y = nextCp; th += DIR * (prev.hw + 1.2 + 4.2) / prev.rho;
+      const pl = addPlat({ kind: 'temple', cp, th, y, hw: 4.2, hd: 3.0, h: y + 46, rho: clamp(rb(y), prev.rho - 1.5, prev.rho + 1.5), free: true }); buildBellPillar(pl); prev = pl; cp++; boost = false; continue;
+    }
+    if (y + rise > 299.2) rise = 299.0 - y;
+    let kind = 'static';
+    const nearT = prev.kind === 'temple' || nextCp - y < 3.4;
+    if (!boost && !nearT && route.length - lastSp >= 2 && y < nextCp - 7 && y < 286 && y > 6) {
+      const q = cr(0, 1), ps = t > 0.15 ? lerp(0.08, 0.24, t) : 0, pk = t > 0.3 ? lerp(0.05, 0.15, t) : 0, pd = t > 0.06 ? 0.06 : 0, pc = t > 0.4 ? lerp(0.03, 0.14, (t - 0.4) / 0.6) : 0;
+      kind = q < ps ? 'drift' : q < ps + pk ? 'sink' : q < ps + pk + pd ? 'drum' : q < ps + pk + pd + pc ? 'crumble' : 'static';
+    }
+    let r = lerp(1.75, 0.44, Math.pow(t, 0.75)) * cr(0.88, 1.15), f = lerp(0.3, 0.84, t) * cr(0.82, 1), look = 'bamboo';
+    if (kind === 'static') { const q = cr(0, 1); look = t < 0.3 ? (q < 0.55 ? 'stone' : q < 0.8 ? 'bundle' : 'bamboo') : t < 0.6 ? (q < 0.2 ? 'stone' : q < 0.45 ? 'bundle' : 'bamboo') : q < 0.12 ? 'bundle' : 'bamboo'; if (look === 'bundle') r = Math.max(0.75, r * 1.2); }
+    if (boost) r = Math.max(r * 1.3, 0.8);
+    if (kind === 'static' && !boost && t > 0.04 && cr(0, 1) < 0.16) { rise = cr(-0.25, 0.25); f = Math.min(0.9, f * 1.12); }
+    if (kind === 'drum') { r = 1.1; look = 'stone'; f *= 0.8; } else if (kind === 'drift') { r = Math.max(r, 0.6); f *= 0.7; } else if (kind === 'sink') { r = Math.max(r, 0.55); f *= 0.9; } else if (kind === 'crumble') { r = Math.max(r, 0.6); f *= 0.92; }
+    if (prev.kind === 'drift') f *= 0.8;
+    const gap = Math.max(0.55, RUN * airT(Math.max(rise, 0), boost ? BOUNCE : JUMP_V) * (boost ? 0.3 : f)), hb = r * 0.8, D = prev.hw + gap + hb;
+    y += rise;
+    let rT = rb(y) + (nearT ? 0 : 2.4 * Math.sin(wob += cr(0.25, 0.6)));
+    if (y > 284) rT = lerp(rT, wallR(th, H) + r + 0.7, clamp((y - 284) / 11, 0, 1));
+    const dr = clamp(rT - prev.rho, -D * 0.6, D * 0.6), th2 = th + DIR * Math.sqrt(D * D - dr * dr) / prev.rho, rho = prev.rho + dr;
+    const o = { kind, th: th2, rho, y, r, hw: hb, hd: hb, h: y + 46, free: true, round: true, look };
+    if (kind === 'drift') Object.assign(o, { dyn: true, th0: th2, rho0: rho, amp: lerp(0.35, 0.85, t), axis: cr(0, 1) < 0.5 ? 't' : 'r', om: cr(1.0, 1.6), ph: cr(0, TAU) });
+    else if (kind === 'sink') Object.assign(o, { dyn: true, y0: y, drop: 2.4, rate: lerp(1.0, 1.7, t) });
+    else if (kind === 'crumble') Object.assign(o, { dyn: true, y0: y, trig: -1, delay: lerp(0.8, 0.45, t), ft: 0, vy: 0 });
+    const pl = addPlat(o); buildPillar(pl); th = th2; boost = kind === 'drum'; if (kind !== 'static') lastSp = route.length; prev = pl;
+  }
+  buildSummit(th);
+}
 function generate() {
-  let th = 0, y = 2;
+  const WM = CK === 'wall'; let th = 0, y = 2, sd = 1, lat = 0, forceDrum = false, tY = -99;
   let prev = addPlat({ kind: 'start', th, y, hw: 7, hd: 4.2, h: 1.2, rho: maxWall(th, y, 7, 5, -0.5) + 0.3 + 4.2 });
   buildStart(prev);
   let cp = 0, boost = false, lastSp = -9, guard = 0;
   while (guard++ < 3000) {
     if (y >= 298.6) break;
     const t = clamp(y / H, 0, 1), nextCp = cp < 10 ? CP_Y[cp] : 1e9;
-    let rise = boost ? cr(3.3, 3.9) : lerp(0.75, 1.4, t) * cr(0.75, 1.12);
+    let rise = boost ? cr(3.3, 3.9) : WM ? lerp(1.1, 1.7, t) * cr(0.8, 1.0) : lerp(0.75, 1.4, t) * cr(0.75, 1.12);
     if (y + rise >= nextCp - 0.15) {                         // a temple: wide, safe, rings a bell
-      th += DIR * (prev.hw + 1.1 + 4.5) / prev.rho; y = nextCp;
+      th += DIR * sd * (prev.hw + 1.1 + 4.5) / prev.rho; lat += sd * (prev.hw + 5.6); y = nextCp; tY = y;
       const fR = maxWall(th, y, 5.6, 8, -0.6) + 0.35;
       const pl = addPlat({ kind: 'temple', cp, th, y, hw: 4.5, hd: 2.55, h: 1.0, rho: fR + 2.05, fR });
       addPlat({ kind: 'solid', th, rho: fR - 4, y: y + 9.5, h: 10.5, hw: 4.9, hd: 4 }, false);
@@ -1025,11 +1176,16 @@ function generate() {
     if (y + rise > 299.4) rise = 299.2 - y;
     let kind = 'static';
     const nearT = prev.kind === 'temple' ? prev.y : nextCp - y < 3.4 ? nextCp : 0;
+    // on the wall the route zigzags; it may only turn back on the high bounce off a drum, so no hold ever hangs low over the one before
+    if (WM && y > tY + 11.5) { const want = lat * sd > 9 || (Math.abs(lat) < 7 && cr(0, 1) < 0.2); if (want && boost) { sd = -sd; forceDrum = false; } else if (lat * sd > 9) forceDrum = true; }   // (and never back across a temple's roof)
     if (!boost && !nearT && route.length - lastSp >= 2 && y < nextCp - 7 && y < 286 && y > 7) {
-      const r = cr(0, 1), pm = t > 0.12 ? lerp(0.07, 0.2, t) : 0, pe = t > 0.1 ? 0.05 : 0, pd = t > 0.06 ? 0.07 : 0, pc = t > 0.28 ? lerp(0.03, 0.26, (t - 0.28) / 0.72) : 0;
+      let r = cr(0, 1), pm = t > 0.12 ? lerp(0.07, 0.2, t) : 0, pe = t > 0.1 ? 0.05 : 0, pd = t > 0.06 ? 0.07 : 0, pc = t > 0.28 ? lerp(0.03, 0.26, (t - 0.28) / 0.72) : 0;
+      if (WM) { pm = t > 0.1 ? lerp(0.05, 0.14, t) : 0; pe = t > 0.08 ? 0.05 : 0; pd = t > 0.03 ? 0.1 : 0; }
       kind = r < pm ? 'mover' : r < pm + pe ? 'lift' : r < pm + pe + pd ? 'drum' : r < pm + pe + pd + pc ? 'crumble' : 'static';
+      if (forceDrum) { kind = 'drum'; forceDrum = false; }
     }
     let hw = lerp(1.9, 0.65, t) * cr(0.85, 1.2), hd = lerp(1.5, 0.62, t) * cr(0.9, 1.15), f = lerp(0.3, 0.86, t) * cr(0.82, 1);
+    if (WM) { hw *= lerp(0.72, 0.86, t); hd *= lerp(0.78, 0.9, t); f *= lerp(0.7, 0.72, t); }
     if (boost) { hw *= 1.35; hd *= 1.3; }
     if (kind === 'static' && !boost && t > 0.04 && cr(0, 1) < 0.16) { rise = cr(-0.25, 0.25); f = Math.min(0.9, f * 1.12); }
     let gapK = boost ? 0.3 : f, Hh = 0;
@@ -1040,28 +1196,31 @@ function generate() {
     let gap = Math.max(0.55, prev.minGap || 0, RUN * airT(Math.max(rise, 0), boost ? BOUNCE : JUMP_V) * gapK);
     y += rise;
     const up = Hh + 4;
-    let th2 = th + DIR * (prev.hw + gap + hw) / prev.rho;
+    let th2 = th + DIR * sd * (prev.hw + gap + hw) / prev.rho;
     let rmin = maxWall(th2, y, hw, up) + 0.2 + hd; if (nearT) rmin = Math.max(rmin, maxWall(th2, nearT, hw + 1, 8, -0.6) + 0.35 + 1.3 + hd);
+    if (WM && nextCp - y < 14) rmin = Math.max(rmin, maxWall(th2, nextCp, hw + 1, 8, -0.6) + 0.35 + 1.3 + hd - (nextCp - y) * 0.85);   // under the overhang, ease out toward the temple's front over several holds
     const lim = 0.7 * (prev.hd + hd);
     let rho = Math.max(rmin, clamp(rmin + cr(0, lerp(0.15, 0.8, t)), prev.rho - lim, prev.rho + lim));
     const dr = Math.abs(rho - prev.rho) - (prev.hd + hd) * 0.85;
-    if (dr > 0) { gap = Math.sqrt(Math.max(0.09, gap * gap - dr * dr)); th2 = th + DIR * (prev.hw + gap + hw) / prev.rho; rho = Math.max(rho, rmin, maxWall(th2, y, hw, up) + 0.2 + hd); }
+    if (dr > 0) { gap = Math.sqrt(Math.max(0.09, gap * gap - dr * dr)); th2 = th + DIR * sd * (prev.hw + gap + hw) / prev.rho; rho = Math.max(rho, rmin, maxWall(th2, y, hw, up) + 0.2 + hd); }
+    lat += sd * (prev.hw + gap + hw);
     let pl;
     if (kind === 'mover') {
-      const travel = cr(4, 7) * lerp(1, 1.2, t), thB = th2 + DIR * travel / prev.rho, vmax = lerp(2.0, 3.0, t);
+      const travel = cr(4, 7) * lerp(1, 1.2, t), thB = th2 + DIR * sd * travel / prev.rho, vmax = lerp(2.0, 3.0, t);
       for (let q = 0; q <= 4; q++) rho = Math.max(rho, maxWall(lerp(th2, thB, q / 4), y, hw, 4) + 0.2 + hd);
-      pl = addPlat({ kind, th: th2, thA: th2, thB, rho, y, hw, hd, h: 0.3, dyn: true, om: 2 * vmax / travel, ph: cr(0, TAU) }); th = thB; buildMover(pl);
+      pl = addPlat({ kind, th: th2, thA: th2, thB, rho, y, hw, hd, h: 0.3, dyn: true, om: 2 * vmax / travel, ph: cr(0, TAU) }); th = thB; lat += sd * travel; buildMover(pl);
     } else if (kind === 'lift') {
       const vmax = lerp(1.6, 2.4, t);
       pl = addPlat({ kind, th: th2, rho, y, y0: y, y1: y + Hh, hw, hd, h: 0.3, dyn: true, om: 2 * vmax / Hh, ph: cr(0, TAU), minGap: 0.9 }); th = th2; y = pl.y1; buildLift(pl);
     } else if (kind === 'drum') { pl = addPlat({ kind, th: th2, rho, y, hw, hd, h: 0.9 }); th = th2; buildDrum(pl); }
     else if (kind === 'crumble') { pl = addPlat({ kind, th: th2, rho, y, y0: y, hw, hd, h: 0.45, dyn: true, trig: -1, delay: lerp(0.85, 0.45, t), ft: 0, vy: 0 }); th = th2; buildCrumble(pl); }
-    else { pl = addPlat({ kind, th: th2, rho, y, hw, hd }); th = th2; buildStatic(pl); }
-    boost = kind === 'drum'; if (kind !== 'static') lastSp = route.length; prev = pl;
+    else { pl = addPlat({ kind, th: th2, rho, y, hw, hd, look: WM ? (q => q < 0.36 ? 'peg' : q < 0.52 ? 'pin' : undefined)(vr()) : undefined }); th = th2; buildStatic(pl); }
+    pl.sd = sd; boost = kind === 'drum'; if (kind !== 'static') lastSp = route.length; prev = pl;
   }
+  if (CK === 'spire') catchLedges();
   buildSummit(th);
 }
-generate();
+if (CK === 'bamboo') genBamboo(); else generate();
 
 // ───────────────────────── optional hard routes and the spirit koi that reward them
 const _br = mulberry(4242), br = (a, b) => a + (b - a) * _br();
@@ -1174,6 +1333,72 @@ function tryBranch(i, perk) {
   return true;
 }
 { let next = 5, np = 0; for (let i = 5; i < route.length - 9; i++) { if (i < next || _br() < 0.3) continue; if (tryBranch(i, PERK_ORDER[np % PERK_ORDER.length])) { next = branches[branches.length - 1].end + 5; np++; } } }
+// ───────────────────────── course extras that need the finished route
+function koiSock(A, col) {   // a koi windsock advertises a perk route
+  const F = frame(A.th, A.rho, A.y), px = A.hw - 0.18, pz = A.hd - 0.18, cc = [col.r, col.g, col.b];
+  P(W, 'wood', grainY(cyl(0.035, 0.05, 2.3, 6), 2.3, 1), F, px, 1.15, pz, C.woodDark); P(W, 'gold', sph(0.06, 8, 6), F, px, 2.33, pz, C.gold);
+  P(W, 'cloth', new THREE.ConeGeometry(0.15, 0.75, 10, 1, true), F, px + 0.42, 2.05, pz + 0.1, cc, 0.1, 0, Math.PI / 2 + 0.25); P(W, 'cloth', new THREE.ConeGeometry(0.1, 0.5, 10, 1, true), F, px + 0.3, 1.68, pz + 0.1, [0.95, 0.93, 0.9], 0.1, 0, Math.PI / 2 + 0.35);
+}
+function wallExtras() {
+  const rn = mulberry(606), rr = (a, b) => a + (b - a) * rn();
+  // koi spurs: spirit stones stepping straight out from the face into open air; you come back the way you went
+  let np = branches.length, next = 8;
+  for (let i = 8; i < route.length - 6; i++) {
+    const A = route[i]; if (i < next || A.kind !== 'static' || rn() < 0.45) continue;
+    const t = A.y / H, n = t < 0.3 ? 3 : 4, list = []; let px = 0, pz = A.hd, py = A.y, pr = 0, ok = true, pk = 'static';
+    for (let k = 0; k < n && ok; k++) {
+      const last = k === n - 1, q = rn(); let kind = 'static', look = 'stone';
+      if (k > 0 && !last) { kind = q < 0.3 ? 'crumble' : q < 0.58 ? 'phase' : q < 0.8 ? 'drift' : 'static'; if (kind === 'static') look = 'lantern'; if (pk === 'drift' && kind !== 'static') kind = 'static'; }
+      const hb = look === 'lantern' ? 0.4 : last ? 0.62 : kind === 'phase' ? 0.5 : rr(0.48, 0.6), rise = rr(0.45, 0.95), amp = kind === 'drift' ? rr(0.6, 0.9) : 0;
+      const D = pr + hb + RUN * airT(rise) * lerp(0.55, 0.74, t) * (k ? 1 : 0.75) * (kind === 'drift' || pk === 'drift' ? 0.72 : 1), a = rr(-0.45, 0.45) + (A.sd || 1) * 0.3;
+      px += Math.sin(a) * D; pz += Math.cos(a) * D; py += rise; const w = l2w(A, px, pz), th = Math.atan2(w.z, w.x), rho = Math.hypot(w.x, w.z);
+      if (rho < maxWall(th, py, hb, 4) + 0.3 + hb || !platClear(w.x, py, w.z, hb + amp, [A])) { ok = false; break; }
+      const o = { th, rho, y: py, hw: hb, hd: hb, kind, look, br: true, h: kind === 'phase' ? 0.2 : look === 'lantern' ? 0.85 : 0.5 };
+      if (kind === 'crumble') Object.assign(o, { dyn: true, y0: py, trig: -1, delay: lerp(0.5, 0.36, t), ft: 0, vy: 0 });
+      if (kind === 'phase') Object.assign(o, { dyn: true, ph: rr(0, PHASE_T) });
+      if (kind === 'drift') Object.assign(o, { dyn: true, th0: th, rho0: rho, amp, axis: rn() < 0.5 ? 't' : 'r', om: rr(1.3, 1.9), ph: rr(0, TAU) });
+      list.push(o); pr = hb; pk = kind;
+    }
+    if (!ok) continue;
+    const perk = PERK_ORDER[np++ % PERK_ORDER.length], col = new THREE.Color(PERKS[perk].col), made = list.map(o => addPlat(o, false)); made.forEach(pl => buildBranchPlat(pl, col)); koiSock(A, col);
+    const L = made[made.length - 1]; fishes.push({ x: L.cx, y: L.y + 1.3, z: L.cz, perk, taken: false, ph: rr(0, TAU), ...makeFish(perk, i) }); next = i + 11;
+  }
+  // the peg field: spare holds scattered thick over the lower slab, thinning to nothing under the overhang
+  for (let n = 0; n < 1700; n++) {
+    const a = route[(rn() * route.length) | 0], y = a.y + rr(-3, 3), t = y / H; if (y < 5 || y > 288 || rn() > Math.pow(1 - t, 1.6) * 1.1 + 0.03) continue;
+    const th = a.th + rr(-15, 15) / a.rho, hb = rr(0.5, 0.85) * lerp(1, 0.8, t), rho = maxWall(th, y, hb, 4) + 0.2 + hb;
+    if (!platClear(rho * Math.cos(th), y, rho * Math.sin(th), hb + 0.3)) continue; const q = rn();
+    buildStatic(addPlat({ kind: 'static', th, rho, y, hw: hb, hd: hb, decoy: true, look: q < 0.45 ? 'peg' : q < 0.7 ? 'pin' : 'rock' }, false));
+  }
+}
+// the grove around the route: lower tops that may catch a fall, and tall wild culms further off
+function bambooFill() {
+  const rn = mulberry(808), rr = (a, b) => a + (b - a) * rn(), R = route.filter(p => p.free), rad = q => q.r || Math.min(q.hw, q.hd);
+  // a pillar is only planted where its column touches nothing, and never higher than anything the player uses nearby
+  const place = (x, z, r, a, t, catcher) => {
+    let top = 1e9;
+    for (const q of plats) { const dq = Math.hypot(q.cx - x, q.cz - z);
+      if (q.free && dq < (q.kind === 'start' ? 10 : q.kind === 'temple' ? 5.6 : rad(q) + (q.amp || 0)) + r + (catcher ? 0.06 : 0.3)) return;
+      if (!q.fill && dq < 7.5 + (q.amp || 0)) top = Math.min(top, q.y - (q.free ? 0 : q.h) - (q.kind === 'sink' ? q.drop : 0)); }
+    const wild = !catcher && top === 1e9 && rn() < 0.6; if (wild) r = rr(0.24, 0.4);
+    const y = top < 1e9 ? top - (catcher ? rr(1.3, 1.9) : rr(1.3, 5.5)) : a.y + (wild ? rr(3, 13) : -rr(3, 9)); if (y < 1.5) return;
+    const q = rn(), look = wild ? 'bamboo' : t < 0.35 ? (q < 0.4 ? 'stone' : q < 0.6 ? 'bundle' : 'bamboo') : q < 0.15 ? 'stone' : q < 0.3 ? 'bundle' : 'bamboo';
+    buildPillar(addPlat({ kind: 'static', fill: true, wild, free: true, round: true, r, hw: r * 0.8, hd: r * 0.8, y, h: y + 46, th: Math.atan2(z, x), rho: Math.hypot(x, z), look }, false));
+  };
+  // low in the grove, a shorter top waits under most gaps and just past most landings: a missed jump costs a step or two
+  for (let i = 0; i < R.length - 1; i++) {
+    const a = R[i], b = R[i + 1], t = a.y / H, dx = b.cx - a.cx, dz = b.cz - a.cz, d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d, ra = a.kind === 'start' || a.kind === 'temple' ? a.hw : rad(a), rb2 = b.kind === 'temple' ? b.hw : rad(b), gap = d - ra - rb2;
+    if (a.kind === 'drift' || b.kind === 'drift') continue;
+    if (gap > 1.2 && rn() < lerp(0.9, 0, Math.pow(t, 0.8))) { const r = Math.min(1.1, gap / 2 - 0.08), m = ra + gap / 2, o = 0; place(a.cx + ux * m - uz * o, a.cz + uz * m + ux * o, r, a, t, true); }
+    if (b.kind !== 'temple' && rn() < lerp(0.75, 0, Math.pow(t, 0.7))) { const r = rr(0.6, 1.0), m = d + rb2 + 0.12 + r, o = rr(-0.5, 0.5); place(a.cx + ux * m - uz * o, a.cz + uz * m + ux * o, r, b, t, true); }
+    if (b.kind !== 'temple' && rn() < lerp(0.75, 0, Math.pow(t, 0.7))) { const r = rr(0.6, 1.0), sgn = rn() < 0.5 ? -1 : 1, m = rb2 + 0.12 + r; place(b.cx - uz * sgn * m, b.cz + ux * sgn * m, r, b, t, true); }
+  }
+  for (const a of R) {
+    if (a.kind === 'start') continue; const t = a.y / H, n = Math.floor(lerp(5.4, 0.3, Math.pow(t, 0.7)) + rn());
+    for (let k = 0; k < n; k++) { const ang = rr(0, TAU), d = rr(rad(a) + 1.4, 13); place(a.cx + Math.cos(ang) * d, a.cz + Math.sin(ang) * d, rr(0.55, 1.25) * lerp(1, 0.7, t), a, t, false); }
+  }
+}
+if (CK === 'wall') wallExtras(); else if (CK === 'bamboo') bambooFill();
 // route a test bot can follow that takes every hard branch
 const altRoute = (() => { const out = []; let i = 0; for (const b of branches) { while (i <= b.i) out.push(route[i++]); out.push(...b.plats); i = b.end; } while (i < route.length) out.push(route[i++]); return out; })();
 const botRoute = Q.get('bot') === '2' ? altRoute : route;
@@ -1462,7 +1687,7 @@ function syncHud() {
   for (const k in perks) { const el = $('pk-' + k); el.classList.toggle('zero', !perks[k]); el.querySelector('b').textContent = perks[k]; }
   $('koin').textContent = fishes.filter(f => f.taken).length; $('koit').textContent = fishes.length;
   $('belln').textContent = G.cp + 1; [...$('mticks').children].forEach((t, i) => t.classList.toggle('lit', i <= G.cp));
-  $('place').textContent = G.cp < 0 ? 'The Foot of the Mountain' : CP_NAMES[G.cp];
+  $('place').textContent = G.cp < 0 ? CS.foot : CP_NAMES[G.cp];
 }
 function setLit(n) { temples.forEach((t, i) => { t.lit = i <= n; t.flames.forEach(f => f.visible = t.lit); }); }
 function respawn() {
@@ -1502,6 +1727,7 @@ function win() {
 }
 $('bStart').onclick = startGame; $('bAgain').onclick = startGame; $('bWin').onclick = startGame;
 $('bResume').onclick = () => { G.state = 'paused'; startGame(); };
+$('bBack').onclick = () => { $('bResume').onclick(); die(); };
 
 // ───────────────────────── input
 const keys = {};
@@ -1576,7 +1802,7 @@ function stickInput() {   // analogue: a gentle push walks, a full push runs
 }
 // ───────────────────────── physics
 // A platform's floor reaches back to the rock: without this the monk could drop into the crack behind it and be squeezed down through the slab.
-for (const pl of plats) { pl.inX = 0; if (pl.br || pl.kind === 'solid') continue; let gap = 0;
+for (const pl of plats) { pl.inX = 0; if (pl.free) { pl.inX = pl.inX0 || 0; continue; } if (pl.br || pl.kind === 'solid') continue; let gap = 0;
   const tA = pl.thA !== undefined ? Math.min(pl.thA, pl.thB) : pl.th, tB = pl.thA !== undefined ? Math.max(pl.thA, pl.thB) : pl.th, e = pl.hw / pl.rho, yA = pl.y0 !== undefined && pl.y1 !== undefined ? pl.y0 : pl.y, yB = pl.y1 !== undefined ? pl.y1 : pl.y;
   for (let i = 0; i <= 8; i++) for (let k = 0; k <= 4; k++) gap = Math.max(gap, pl.rho - pl.hd - wallR(lerp(tA - e, tB + e, i / 8), Math.min(H, lerp(yA, yB, k / 4) + 0.3)) - PR);
   pl.inX = Math.min(gap, 3) + 0.06; }
@@ -1586,6 +1812,7 @@ function updateDyn(dt) {
     if (m.kind === 'mover') { const u = 0.5 - 0.5 * Math.cos(G.time * m.om + m.ph); m.th = m.thA + (m.thB - m.thA) * u; m.cos = Math.cos(m.th); m.sin = Math.sin(m.th); m.cx = m.rho * m.cos; m.cz = m.rho * m.sin; }
     else if (m.kind === 'lift') { m.y = m.y0 + (m.y1 - m.y0) * (0.5 - 0.5 * Math.cos(G.time * m.om + m.ph)); }
     else if (m.kind === 'drift') { const q = Math.sin(G.time * m.om + m.ph); if (m.axis === 't') m.th = m.th0 + m.amp / m.rho0 * q; else m.rho = m.rho0 + m.amp * q; m.cos = Math.cos(m.th); m.sin = Math.sin(m.th); m.cx = m.rho * m.cos; m.cz = m.rho * m.sin; }
+    else if (m.kind === 'sink') { m.y = PL.ground === m ? Math.max(m.y0 - m.drop, m.y - m.rate * dt) : Math.min(m.y0, m.y + 0.9 * dt); }
     else if (m.kind === 'phase') { const u = (G.time + m.ph) % PHASE_T; m.gone = u >= PHASE_ON; m.warn = !m.gone && u > PHASE_ON - 0.45; }
     else {
       if (m.trig > 0) { m.trig -= dt; if (m.trig <= 0) { m.falling = true; m.gone = true; m.vy = 0; m.ft = 0; noise(0.5, 300, 0.3); for (let i = 0; i < 10; i++) spawn(m.cx + (Math.random() - .5) * m.hw * 2, m.y - 0.2, m.cz + (Math.random() - .5) * m.hd * 2, (Math.random() - .5) * 2, Math.random() * 2, (Math.random() - .5) * 2, 0.9, 0.3, 0.55, 0.45, 0.4, 0.8, 12, 0.5); } }
@@ -1597,7 +1824,7 @@ function updateDyn(dt) {
 function onLand(pl, vy) {
   monk.sqV = Math.min(6, 1.5 - vy * 0.25); dust(PL.pos.x, PL.pos.y, PL.pos.z, vy < -9 ? 9 : 4, vy < -9 ? 2 : 1.2);
   noise(0.09, 500 + Math.random() * 200, Math.min(0.3, 0.06 - vy * 0.012));
-  if (pl === SUMMIT) PL.safe = { pl, x: PL.pos.x, z: PL.pos.z }; else if (pl.kind !== 'crumble' && pl.kind !== 'phase' && pl.kind !== 'drift') { const dx = PL.pos.x - pl.cx, dz = PL.pos.z - pl.cz, mx = Math.min(0.3, pl.hw * 0.5), mz = Math.min(0.3, pl.hd * 0.5); PL.safe = { pl, lt: clamp(dx * pl.sin - dz * pl.cos, -pl.hw + mx, pl.hw - mx), lr: clamp(dx * pl.cos + dz * pl.sin, -pl.hd + mz, pl.hd - mz) }; }
+  if (pl === SUMMIT) PL.safe = { pl, x: PL.pos.x, z: PL.pos.z }; else if (pl.kind !== 'crumble' && pl.kind !== 'phase' && pl.kind !== 'drift' && pl.kind !== 'sink' && !pl.wild) { const dx = PL.pos.x - pl.cx, dz = PL.pos.z - pl.cz, mx = Math.min(0.3, pl.hw * 0.5), mz = Math.min(0.3, pl.hd * 0.5); PL.safe = { pl, lt: clamp(dx * pl.sin - dz * pl.cos, -pl.hw + mx, pl.hw - mx), lr: clamp(dx * pl.cos + dz * pl.sin, -pl.hd + mz, pl.hd - mz) }; }
   if (pl.kind === 'temple' && pl.cp > G.cp) reachCheckpoint(pl.cp);
   if (BOT) { const ri = botRoute.indexOf(pl); if (ri >= 0) bot.last = ri; }
 }
@@ -1606,7 +1833,7 @@ function stepPlayer(dt, ix, iz, jumpHeld) {
   if (g0 && g0.dyn && !g0.gone) { p.x += g0.dx; p.y += g0.dy; p.z += g0.dz; }
   const hasIn = ix * ix + iz * iz > 1e-4, acc = PL.grounded ? 60 : hasIn ? 28 : 5;
   let dvx = ix * RUN - v.x, dvz = iz * RUN - v.z; const dl = Math.hypot(dvx, dvz), md = acc * dt; if (dl > md) { dvx *= md / dl; dvz *= md / dl; } v.x += dvx; v.z += dvz;
-  PL.buffer -= dt;
+  PL.buffer -= dt; PL.slide = Math.max(0, (PL.slide || 0) - dt);
   if (PL.buffer > 0 && (PL.grounded || PL.coyote > 0)) { v.y = JUMP_V; PL.grounded = false; PL.ground = null; PL.coyote = 0; PL.buffer = 0; PL.jumping = true; monk.sqV = -3; tone(300, 0.16, 0.07, 'sine', 560); dust(p.x, p.y, p.z, 3, 1); }
   else if (PL.buffer > 0 && PL.airPress && !PL.grounded && perks.jump > 0 && !PL.airJumped && (v.y > 0 || PL.below / Math.max(1, -v.y) > 0.17)) { PL.buffer = 0; airJump(); }
   if (PL.jumping && !jumpHeld && v.y > 4.5) { v.y = 4.5; PL.jumping = false; }
@@ -1617,6 +1844,13 @@ function stepPlayer(dt, ix, iz, jumpHeld) {
   let landed = null;
   for (let n = 0; n < plats.length; n++) {
     const pl = plats[n]; if (pl.gone || p.y > pl.y + 1 || p.y + PH < pl.y - pl.h - 0.5) continue;
+    if (pl.round) {     // a pillar top: a disc, with the column beneath it solid all the way down
+      const dx = p.x - pl.cx, dz = p.z - pl.cz, d = Math.hypot(dx, dz), dd = d - pl.r; if (dd > PR) continue;
+      const top = pl.y, feet = p.y;
+      if (v.y <= 0.001 && feet <= top + 0.002 && feet >= top - 0.36 + v.y * dt && dd < PR * 0.5) { p.y = top; landed = pl; }
+      else if (feet < top - 0.36 && d > 1e-5) { const wx = dx / d, wz = dz / d, push = PR - dd; p.x += wx * push; p.z += wz * push; const vn = v.x * wx + v.z * wz; if (vn < 0) { v.x -= vn * wx; v.z -= vn * wz; } }
+      continue;
+    }
     const dx = p.x - pl.cx, dz = p.z - pl.cz, lr = dx * pl.cos + dz * pl.sin, az = lr < 0 ? -lr - pl.hd - pl.inX : lr - pl.hd; if (az > PR) continue;
     const lt = dx * pl.sin - dz * pl.cos, ax = Math.abs(lt) - pl.hw; if (ax > PR) continue;
     const top = pl.y, bot = top - pl.h, feet = p.y, head = feet + PH;
@@ -1639,7 +1873,10 @@ function stepPlayer(dt, ix, iz, jumpHeld) {
   } else { PL.grounded = false; PL.ground = null; PL.coyote -= dt; }
   if (p.y < H - 0.3) {    // the rock itself
     const th = Math.atan2(p.z, p.x), rho = Math.hypot(p.x, p.z), hy = Math.min(p.y + PH, H - 0.1), wr = Math.max(wallR(th, p.y + 0.3), wallR(th, hy), wallR(th, (p.y + hy) / 2)) + PR;
-    if (rho < wr) { const k = wr / rho, ux = p.x / rho, uz = p.z / rho, vr2 = v.x * ux + v.z * uz; p.x *= k; p.z *= k; if (vr2 < 0) { v.x -= vr2 * ux; v.z -= vr2 * uz; } }
+    if (rho < wr) { const k = wr / rho, ux = p.x / rho, uz = p.z / rho, vr2 = v.x * ux + v.z * uz; p.x *= k; p.z *= k; if (vr2 < 0) { v.x -= vr2 * ux; v.z -= vr2 * uz; }
+      const sl = slopeAt(Math.max(p.y, 0));     // on a slab the rock drags at you: a fall becomes a slide
+      if (!landed && v.y < -3 && sl < -0.1) { const cap = lerp(7.5, 26, clamp((sl + 1.05) / 0.95, 0, 1)); if (v.y < -cap) v.y = Math.min(-cap, v.y + 90 * dt); PL.slide = 0.12;
+        if (!BOT && Math.random() < 0.25) spawn(p.x + (Math.random() - .5) * 0.5, p.y + 0.1, p.z + (Math.random() - .5) * 0.5, ux * 1.5, 1 + Math.random(), uz * 1.5, 0.6, 0.3, 0.6, 0.52, 0.44, 0.7, 2, 0.6); } }
   }
 }
 function simStep(dt) {
@@ -1647,7 +1884,7 @@ function simStep(dt) {
   if (G.state === 'play') {
     G.runTime += dt; const i = BOT ? botInput() : readInput(); stepPlayer(dt, i.x, i.z, i.jump);
     for (const f of fishes) if (!f.taken && Math.hypot(PL.pos.x - f.x, PL.pos.y + 0.9 - f.y, PL.pos.z - f.z) < 1.3) captureFish(f);
-    if (PL.pos.y < PL.lastGroundY - (PL.slowT > 0 ? 22 : 11) || PL.pos.y < -25) die();
+    if (PL.pos.y < VOID_Y) die();
     else if (PL.ground && PL.pos.y >= H - 0.01 && Math.hypot(PL.pos.x - SUMMIT.wx, PL.pos.z - SUMMIT.wz) < 8.2) win();
   } else if (G.state === 'dying') { stepPlayer(dt, 0, 0, false); G.dieT += dt; if (G.dieT > 0.95) afterDeath(); }
   else if (G.state === 'win') stepPlayer(dt, 0, 0, false);
@@ -1661,6 +1898,9 @@ function setView(fp, silent) {
   try { localStorage.setItem('cloudspire.fp', fp ? '1' : ''); } catch (e) { }
   if (!silent) toast(fp ? 'First person' : 'Third person', TOUCH ? '' : 'V to switch', 1300);
 }
+$('cName').textContent = CS.name.toUpperCase(); $('cName').classList.toggle('long', CS.name.length > 10); $('cSub').textContent = CS.sub; $('cBlurb').textContent = CS.blurb; document.title = CS.name + ' — ' + CS.sub;
+for (const k in COURSES) { const b = document.createElement('button'); b.textContent = COURSES[k].label; b.classList.toggle('on', k === CK); $('crs').appendChild(b);
+  b.onclick = () => { if (k === CK) return; try { localStorage.setItem('cloudspire.c', k); } catch (e) { } const u = new URL(location.href); u.searchParams.set('c', k); location.href = u.href; }; }
 $('qL').onclick = () => setQuality(0, true); $('qH').onclick = () => setQuality(1, true); $('qU').onclick = () => setQuality(2, true);
 $('vT').onclick = () => setView(false, true); $('vF').onclick = () => setView(true, true);
 
@@ -1691,7 +1931,7 @@ function captureFish(f) {
 // ───────────────────────── test bot (?bot) — proves every jump on the route is makeable
 const bot = { last: 0, deaths: [], prog: 0, progT: 0 };
 function botInput() {
-  const p = PL.pos, g = PL.ground; if (g && g !== SUMMIT) { const ri = botRoute.indexOf(g); if (ri >= 0) bot.last = ri; }
+  const p = PL.pos, g = PL.ground; if (g && g !== SUMMIT) { const ri = botRoute.indexOf(g); if (ri >= 0) bot.last = ri; else { die(); return { x: 0, z: 0, jump: false }; } }
   if (bot.last !== bot.prog) { bot.prog = bot.last; bot.progT = G.runTime; }
   const tgt = botRoute[bot.last + 1]; let tx, tz, go = true;
   if (!tgt || g === SUMMIT) { tx = SUMMIT.wx; tz = SUMMIT.wz; }
@@ -1820,7 +2060,7 @@ if (Q.has('y') || SHOT) {
 }
 if (BOT && Q.has('fast')) {      // headless verification: run the whole climb without rendering
   if (G.state !== 'play') startGame(); let steps = 0, stuck = null;
-  while (G.state !== 'win' && steps < 120 * 3600) { simStep(STEP); steps++; if (G.runTime - bot.progT > 45 || bot.deaths.length > 60) { stuck = { i: bot.last, y: PL.lastGroundY, kind: (botRoute[bot.last + 1] || {}).kind, from: (botRoute[bot.last] || {}).kind, dbg: (() => { const g = botRoute[bot.last], t = botRoute[bot.last + 1], dx = PL.pos.x - g.cx, dz = PL.pos.z - g.cz; return { lt: dx * g.sin - dz * g.cos, lr: dx * g.cos + dz * g.sin, py: PL.pos.y, gy: g.y, ty: t && t.y, grounded: PL.grounded, eg: t && Math.hypot(t.cx - g.cx, t.cz - g.cz) - g.hw - t.hw, trho: t && t.rho, grho: g.rho, thw: t && t.hw, thd: t && t.hd, ghw: g.hw }; })() }; break; } }
+  while (G.state !== 'win' && steps < 120 * 3600) { simStep(STEP); steps++; if (G.runTime - bot.progT > 45 || bot.deaths.length > 60) { stuck = { i: bot.last, y: PL.lastGroundY, kind: (botRoute[bot.last + 1] || {}).kind, from: (botRoute[bot.last] || {}).kind, dbg: (() => { const g = botRoute[bot.last], t = botRoute[bot.last + 1], dx = PL.pos.x - g.cx, dz = PL.pos.z - g.cz; return { lt: dx * g.sin - dz * g.cos, lr: dx * g.cos + dz * g.sin, py: PL.pos.y, gy: g.y, ty: t && t.y, grounded: PL.grounded, eg: t && Math.hypot(t.cx - g.cx, t.cz - g.cz) - g.hw - t.hw, trho: t && t.rho, grho: g.rho, thw: t && t.hw, thd: t && t.hd, ghw: g.hw, sd: [g.sd, t && t.sd], vy: PL.vel.y, near: plats.filter(q => q !== g && Math.hypot(q.cx - g.cx, q.cz - g.cz) < 7 && Math.abs(q.y - g.y) < 6).map(q => [q.kind, q.look, +(q.y - g.y).toFixed(2), +((q.cx - g.cx) * g.sin - (q.cz - g.cz) * g.cos).toFixed(2), +((q.cx - g.cx) * g.cos + (q.cz - g.cz) * g.sin).toFixed(2), +q.hw.toFixed(2), +q.hd.toFixed(2), q.decoy ? 'D' : q.br ? 'B' : route.indexOf(q)]) }; })() }; break; } }
   const out = { branches: branches.length, koi: fishes.filter(f => f.taken).length + '/' + fishes.length, won: G.state === 'win', simSeconds: Math.round(G.runTime), platforms: route.length, deaths: bot.deaths, stuck };
   const pre = document.createElement('pre'); pre.id = 'botout'; pre.textContent = JSON.stringify(out); document.body.appendChild(pre); document.title = 'BOT ' + (out.won ? 'WON' : 'FAILED');
 }
@@ -1857,7 +2097,7 @@ function tick(now) {
 }
 requestAnimationFrame(tick);
 if (Q.has('dbg')) { const pre = document.createElement('pre'); pre.id = 'dbg'; document.body.appendChild(pre); setInterval(() => { pre.textContent = JSON.stringify({ p: PL.pos.toArray().map(v => +v.toFixed(2)), c: camera.position.toArray().map(v => +v.toFixed(2)), st: G.state, t: +G.time.toFixed(2), fr: frameN, pre: preStat, lives: G.lives, gr: PL.grounded }); }, 200); }
-window.__game = { G, PL, route, plats, temples, cam };
+window.__game = { G, PL, route, plats, temples, cam, simStep, STEP, keys };
 </script>
 </body>
 </html>
