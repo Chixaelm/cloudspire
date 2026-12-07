@@ -190,15 +190,15 @@ const COURSES = {
   spire: { label: 'Spire', name: 'Cloudspire', sub: 'The Ten Bells', R0: 100, A: -0.8, B: 0.0021667, seed: 20261113, foot: 'The Foot of the Mountain',
     blurb: 'Three hundred metres of stone stand between one small monk and the summit shrine. The slope is kind at first. It does not stay kind. A slip no longer ends you: you fall, you slide, and you stand up wherever the mountain catches you. Drop into the cloud sea and a life is gone; spend all three and you begin again at the foot. Glowing spirit stones mark harder side routes: catch the koi at the end of one to bank a perk. Higher up, turning beams, blue ice and a gusting wind ask for patience.',
     cps: ['Gate of First Breath', 'Hall of Quiet Stones', 'Terrace of Pines', 'Shrine of the Patient Wind', 'Hermitage of Echoes', 'Cloister of the Hanging Lamp', 'Sanctum of Thin Air', 'Vault of Sleeping Thunder', 'Eyrie of the Last Doubt', 'Threshold of Sky'] },
-  bamboo: { label: 'Bamboo', name: 'The Bamboo Sea', sub: 'Ten Bells in the Grove', R0: 34, A: -0.05, B: 0.00012, seed: 5150, foot: 'The Edge of the Grove',
-    blurb: 'A forest of stone columns and giant bamboo winds upward around the rock at its heart. The tops are broad and close at first. Higher up they thin, sway, and sink under your feet. Miss a jump and the lower canopy may catch you; fall past it into the cloud sea and a life is gone. Spend all three and you begin again at the edge of the grove.',
+  bamboo: { label: 'Bamboo', name: 'The Bamboo Sea', sub: 'Ten Bells in the Grove', H: 60, R0: 34, A: -0.25, B: 0.003, seed: 5150, foot: 'The Edge of the Grove',
+    blurb: 'A wide grove of stone columns and giant bamboo lies between you and the shrine rock at its heart, and you cross it on the tops. There is never just one way: from every bell several lines set out, some long and solid, some short over swaying, sinking or brittle stems, some thrown forward by drums. Tops stand at different heights, and one too tall to reach is a wall. Read the grove before you jump. Low tops may catch a fall; the cloud sea beneath takes a life.',
     cps: ['Bell of Green Shade', 'Bell of the Split Culm', 'Bell of Dripping Leaves', 'Bell of the Leaning Stalk', 'Bell of Hollow Wind', 'Bell of the Quiet Canopy', 'Bell of Swaying Tops', 'Bell of Thin Stems', 'Bell of the Last Leaf', 'Bell Above the Grove'] },
   wall: { label: 'Wall', name: 'The Leaning Wall', sub: 'Ten Bells on the Face', R0: 150, A: -1.05, B: 0.003, seed: 9091, foot: 'The Foot of the Wall',
     blurb: 'A cliff studded with pegs: it leans back at the foot, stands upright in the middle, and hangs out over you at the top. War drums throw you upward and turn the route. Low down, a fall slides you onto the pegs beneath. Under the overhang there is nothing beneath you but cloud, and the cloud takes a life. Spend all three and you begin again at the foot.',
     cps: ['First Peg Shrine', 'Shrine of Chalked Hands', 'Slab Hermitage', 'Shrine of the Long Reach', 'The Upright Cloister', 'Shrine of the Hanging Drum', 'Cell Beneath the Lip', 'Shrine of Held Breath', 'The Roof Chapel', 'Shrine of the Last Hold'] },
 };
 const CK = (() => { let c = Q.get('c'); if (!c) try { c = localStorage.getItem('cloudspire.c'); } catch (e) { } return COURSES[c] ? c : 'spire'; })(), CS = COURSES[CK];
-const VOID_Y = -9;   // below this you are in the cloud sea, and a life is gone
+const VOID_Y = -9, GROVE = CK === 'bamboo';   // below this you are in the cloud sea, and a life is gone
 const TAU = Math.PI * 2, UP = new THREE.Vector3(0, 1, 0);
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -229,7 +229,7 @@ function fbm(x, y, z, o) { let a = .5, s = 0, n = 0; for (let i = 0; i < o; i++)
 
 // ───────────────────────── the mountain's shape
 // A spire: radius shrinks with height (slab), goes vertical, then flares out again (overhang).
-const H = 300, R0 = CS.R0;
+const H = CS.H || 300, R0 = CS.R0;
 function baseR(y) { if (y < 0) return R0 + Math.min(CS.A, -0.15) * y; const yy = Math.min(y, H); return R0 + CS.A * yy + CS.B * yy * yy; }
 function slopeAt(y) { return CS.A + 2 * CS.B * y; }           // dR/dy : <0 slab, >0 overhang
 function wallR(th, y) {
@@ -244,7 +244,7 @@ function rockDetail(x, y, z) {   // inward-only visual relief (collision uses th
   const sy = y * 0.21 + n1 * 4 + gq * 5, st = sy - Math.floor(sy), led = st < 0.86 ? st / 0.86 : (1 - st) / 0.14;
   const bl = fbm(x * 0.19 + 7, y * 0.3, z * 0.19 - 3, 3);
   let d = 0.06 + 0.8 * n1 + 1.9 * gul + 0.6 * led * led + 0.4 * bl + 0.7 * Math.pow(r, 6);
-  if (y > 292) d *= clamp((H - y) / 8, 0.03, 1);
+  if (y > H - 8) d *= clamp((H - y) / 8, 0.03, 1);
   _n1 = n1; _layer = Math.floor(sy) + 1000; return d;
 }
 function visR(th, y) { const R = wallR(th, y); return R - rockDetail(Math.cos(th) * R, y, Math.sin(th) * R); }
@@ -257,6 +257,7 @@ function maxWall(th, y, hw, up = 4, dn = -0.3) {
 // ───────────────────────── physics constants
 const GRAV = 26, JUMP_V = 10.6, RUN = 6.4, BOUNCE = 16.5, PR = 0.34, PH = 1.55, STEP = 1 / 120;
 const airT = (rise, v = JUMP_V) => { const d = v * v - 2 * GRAV * rise; return d < 0 ? 0 : (v + Math.sqrt(d)) / GRAV; };
+const WINDY = MT.wind * H / 300;   // where the gusts begin
 const DIR = -1; // route winds toward decreasing angle = screen-right when facing the wall
 const CP_Y = Array.from({ length: 10 }, (_, i) => Math.round((i + 1) * H / 11));
 const CP_NAMES = CS.cps;
@@ -631,7 +632,7 @@ sun.shadow.radius = 519 / 68 * 0.025;
 const sunFar = new THREE.DirectionalLight(0x000000, 1); sunFar.castShadow = true; sunFar.shadow.mapSize.set(2048, 2048);
 Object.assign(sunFar.shadow.camera, { left: -235, right: 235, top: 235, bottom: -235, near: 1, far: 900 });
 sunFar.shadow.bias = -0.0012; sunFar.shadow.normalBias = 0.5; sunFar.shadow.radius = 899 / 470 * 0.025; sunFar.shadow.autoUpdate = false;
-sunFar.target.position.set(0, 140, 0); sunFar.position.copy(sunFar.target.position).addScaledVector(SUN_DIR, 450); scene.add(sunFar, sunFar.target);
+sunFar.target.position.set(CK === 'bamboo' ? 270 : 0, CK === 'bamboo' ? 20 : 140, 0); sunFar.position.copy(sunFar.target.position).addScaledVector(SUN_DIR, 450); scene.add(sunFar, sunFar.target);
 scene.add(new THREE.HemisphereLight(0xb4ccff, 0x9a7658, 1.0));
 const warmLight = new THREE.PointLight(0xff9a3c, 0, 26, 1.6); scene.add(warmLight);
 
@@ -1118,10 +1119,10 @@ function buildPillar(pl) {
   if (pl.dyn) dynGroup(bag, pl);
 }
 function buildBellPillar(pl) {        // a checkpoint in the grove: a great stone column with a bell pavilion on top
-  const F = frame(pl.th, pl.rho, pl.y), L = pl.y + 46, { hw, hd } = pl, px = 1.9, q = 1.25;
+  const F = frame(pl.th, pl.rho, pl.y), L = pl.y + 46, { hw, hd } = pl, px = 0, q = 1.25;
   P(W, 'stone', box(2 * hw + 0.1, 0.3, 2 * hd + 0.1), F, 0, -0.15, 0, C.pave); P(W, 'stone', roughBox(2 * hw - 0.1, 0.7, 2 * hd - 0.1, 0.03), F, 0, -0.65, 0, C.pale);
   P(W, 'rock', new THREE.CylinderGeometry(1, 1.1, L, 8, Math.round(L / 9) + 1).translate(0, -L / 2, 0).rotateY(Math.PI / 8), F, 0, -0.9, 0, stoneCol(pl.y, 0.84), 0, 0, 0, hw * 1.12, 1, hd * 1.12);
-  P(W, 'cloth', box(2.6, 0.025, 1.7), F, -1.3, 0.012, 0, C.carpet);
+  P(W, 'cloth', box(2.4, 0.025, 1.7), F, -2.8, 0.012, 0, C.carpet);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { column(W, F, px + sx * q, sz * q, 3.3, 0.15); const w = l2w(pl, px + sx * q, sz * q); addPlat({ kind: 'solid', th: Math.atan2(w.z, w.x), rho: Math.hypot(w.x, w.z), y: pl.y + 3.3, h: 3.3, hw: 0.2, hd: 0.2 }, false); }
   for (const sz of [-1, 1]) P(W, 'lacquer', box(2 * q + 0.5, 0.2, 0.2), F, px, 3.2, sz * q, C.darkRed); for (const sx of [-1, 1]) P(W, 'lacquer', box(0.2, 0.2, 2 * q + 0.5), F, px + sx * q, 3.2, 0, C.darkRed);
   P(W, 'wood', plank(0.18, 0.18, 2 * q), F, px, 3.05, 0, C.woodDark); roof(W, F, px, 3.4, 0, 4.4, 4.4, false); P(W, 'gold', sph(0.16), F, px, 4.95, 0, C.gold);
@@ -1159,44 +1160,68 @@ function catchLedges() {
     buildStatic(addPlat({ kind: 'static', th, rho, y, hw, hd, ledge: true, look: rn() < 0.6 ? 'rock' : 'cut' }, false));
   }
 }
-// ───────────────────────── the bamboo course: pillar tops spiralling in toward the central rock
+// ───────────────────────── the bamboo course: a broad grove crossed on pillar tops, with several ways through every stretch
+const strands = [[], [], []], hops = [], spurSeeds = [];   // full routes for the test bots · jump paths nothing may be planted in · where koi spurs may start
+const colFree = (x, z, r) => { for (const q of plats) if (q.free && Math.hypot(q.cx - x, q.cz - z) < (q.kind === 'start' ? 11 : q.kind === 'temple' ? 5.4 : q.r + (q.amp || 0)) + r + 0.25) return false; return true; };
+const GROVE_L = 560, groveT = rho => clamp(1 - (rho - 40) / (GROVE_L - 40), 0, 1);
+function pillarAt(x, z, y, r, o) { return addPlat(Object.assign({ kind: 'static', th: Math.atan2(z, x), rho: Math.hypot(x, z), y, r, hw: r * 0.8, hd: r * 0.8, h: y + 46, free: true, round: true, look: 'bamboo' }, o), false); }
 function genBamboo() {
-  const CONE = 64, rb = y => baseR(Math.min(y, H)) + 5 + CONE * (1 - Math.min(y, H) / H);
-  let th = 0, y = 2, prev = addPlat({ kind: 'start', th, y, hw: 7, hd: 4.2, h: y + 46, rho: rb(2), free: true, inX0: 3.2 }); buildStart(prev);
-  let cp = 0, boost = false, lastSp = -9, wob = cr(0, TAU), guard = 0;
-  while (guard++ < 3000) {
-    if (y >= 298.4) break;
-    const t = clamp(y / H, 0, 1), nextCp = cp < 10 ? CP_Y[cp] : 1e9;
-    let rise = boost ? cr(3.3, 3.9) : lerp(0.7, 1.3, t) * cr(0.75, 1.12);
-    if (y + rise >= nextCp - 0.15) {                         // a bell pillar
-      y = nextCp; th += DIR * (prev.hw + 1.2 + 4.2) / prev.rho;
-      const pl = addPlat({ kind: 'temple', cp, th, y, hw: 4.2, hd: 3.0, h: y + 46, rho: clamp(rb(y), prev.rho - 1.5, prev.rho + 1.5), free: true }); buildBellPillar(pl); prev = pl; cp++; boost = false; continue;
+  const RS = GROVE_L, SEG = (RS - 46) / 11, polar = (x, z) => ({ th: Math.atan2(z, x), rho: Math.hypot(x, z) });
+  const start = addPlat({ kind: 'start', ...polar(RS, 0), y: 2, hw: 7, hd: 4.2, h: 48, free: true, inX0: 3.2 }, false); buildStart(start);
+  const bells = []; let bz = 0;
+  for (let k = 0; k < 10; k++) { bz = clamp(bz + cr(-9, 9), -11, 11); const pl = addPlat({ kind: 'temple', cp: k, ...polar(RS - (k + 1) * SEG - 4, bz), y: CP_Y[k], hw: 4.2, hd: 3.0, h: CP_Y[k] + 46, free: true, sx: -2.8, sz: 0 }, false); buildBellPillar(pl); bells.push(pl); }
+  for (const s of strands) s.push(start);
+  const FLAV = ['stone', 'sway', 'sink', 'drum'], thEnd = bells[9].th;
+  for (let k = 0; k <= 10; k++) {
+    const A = k ? bells[k - 1] : start, B = k < 10 ? bells[k] : null, t = k / 10, ns = k < 2 ? 2 : 3, c = 0.8, made = [];
+    const fl = FLAV.slice().sort(() => cr(-1, 1)); if (k < 2) { fl[0] = 'stone'; fl[1] = k ? 'sway' : 'stone'; }
+    for (let j = 0; j < ns; j++) {
+      const flav = fl[j], list = [], rE = lerp(1.5, 0.62, t), r0 = lerp(1.6, 0.6, t);
+      // where this strand leaves A and where it reaches B (or the rim of the summit rock)
+      const S = A === start ? l2w(A, j ? -2.4 : 2.6, -(7.4 + c + r0)) : j === 0 ? l2w(A, 0, -(A.hd + c + r0)) : l2w(A, (j === 1 ? -1 : 1) * (A.hw + c + r0), -1.75);   // leave from the far half of the bell's side, arrive on the near half
+      let E; if (B) E = j === 0 ? l2w(B, 0, B.hd + c + rE) : l2w(B, (j === 1 ? -1 : 1) * (B.hw + c + rE), 1.75); else { const a = thEnd + [0, -0.55, 0.55][j], rr = wallR(a, H) + rE + 0.7; E = { x: rr * Math.cos(a), z: rr * Math.sin(a) }; }
+      const ex = E.x - S.x, ez = E.z - S.z, el = Math.hypot(ex, ez); let nx = -ez / el, nz = ex / el; if (nx * (S.x - A.cx) + nz * (S.z - A.cz) < 0) { nx = -nx; nz = -nz; }
+      const bow = j === 0 && A !== start ? cr(-2, 2) : cr(7, 12) * (A === start ? 0.6 : 1), yA = A.y, yE = B ? B.y - cr(0.4, 1.0) : H - cr(0.6, 1.0), hump = flav === 'sway' ? 1.4 : flav === 'sink' ? -1.3 : 0;
+      const at = u => { const s = Math.sin(Math.PI * u) * bow; return { x: S.x + ex * u + nx * s, z: S.z + ez * u + nz * s }; };
+      let u = 0, prev = null, boost = false, sinceDrum = 9, guard = 0;
+      while (guard++ < 60) {
+        const px = prev ? prev.cx : S.x, pz = prev ? prev.cz : S.z, py = prev ? prev.y : yA, dRem = Math.hypot(E.x - px, E.z - pz), first = !prev;
+        let kind = 'static', look = 'bamboo', r = lerp(1.6, 0.5, Math.pow(t, 0.8)) * cr(0.88, 1.15), f = lerp(0.34, 0.82, t) * cr(0.85, 1);
+        if (!first && !boost && t > 0.05 && dRem > 9) {
+          const q = cr(0, 1);
+          if (flav === 'sway' && q < 0.55 && prev.kind !== 'drift') kind = 'drift'; else if (flav === 'sink') kind = q < 0.42 && prev.kind !== 'sink' ? 'sink' : q < 0.62 && t > 0.25 && prev.kind !== 'crumble' ? 'crumble' : 'static'; else if (flav === 'drum' && sinceDrum >= 2 && q < 0.6 && dRem > 15) kind = 'drum';
+        }
+        if (flav === 'stone') { look = cr(0, 1) < 0.65 - t * 0.4 ? 'stone' : 'bundle'; r = Math.max(0.75, r * 1.15); f *= 0.9; } else if (kind === 'static' && cr(0, 1) < 0.3 - t * 0.2) look = 'stone';
+        if (kind === 'drum') { r = 1.1; look = 'stone'; f *= 0.8; } else if (kind === 'drift') { r = Math.max(r, 0.65); f *= 0.7; } else if (kind === 'sink') { r = Math.max(r, 0.58); f *= 0.9; } else if (kind === 'crumble') { r = Math.max(r, 0.62); f *= 0.92; }
+        if (prev && (prev.kind === 'drift' || prev.kind === 'sink')) f *= 0.8; if (boost) r = Math.max(r * 1.3, 0.85);
+        const amp = kind === 'drift' ? lerp(0.4, 0.85, t) : 0, pr = prev ? prev.r : 0;
+        // height follows the strand's own profile, never more than a jump up or a long drop down from the last top
+        const want = lerp(yA, yE, clamp(u + 0.12, 0, 1)) + hump * Math.sin(Math.PI * u) + cr(-0.35, 0.35);
+        let rise = boost ? cr(3.3, 3.8) : first ? clamp(want - py, -0.6, 0.9) : clamp(want - py, -2.2, 1.45);
+        if (!boost && B && dRem < 12) rise = Math.max(rise, Math.min(1.45, B.y - 1.2 - py));
+        if (prev && prev.kind === 'sink') rise = Math.min(rise, 0.3);   // the stem you jump from is already going down
+        const gap = Math.max(0.55, RUN * airT(Math.max(rise, 0), boost ? BOUNCE : JUMP_V) * (boost ? 0.3 : f)), D = pr + gap + r;
+        let x, z, last = false;
+        if (first) { x = S.x; z = S.z; }
+        else if (dRem <= D + 0.4) { if (dRem < pr + rE + 0.55) break; x = E.x; z = E.z; r = rE; kind = 'static'; last = true; }
+        else { let uu = u, q; do { uu += 0.004; q = at(uu); } while (uu < 1 && Math.hypot(q.x - px, q.z - pz) < D); if (uu >= 1) { q = E; } const dx = q.x - px, dz = q.z - pz, dl = Math.hypot(dx, dz); x = px + dx / dl * D; z = pz + dz / dl * D; u = Math.min(uu, 0.999);
+          if (!colFree(x, z, r + amp)) { let ok = false; for (const da of [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.5, -1.5]) { const a = Math.atan2(dz, dx) + da, x2 = px + Math.cos(a) * D, z2 = pz + Math.sin(a) * D; if (colFree(x2, z2, r + amp)) { x = x2; z = z2; ok = true; break; } } if (!ok) window.__clash = (window.__clash || 0) + 1; } }
+        let y = py + rise; if (last && B) y = clamp(y, B.y - 1.3, B.y + 1.6);
+        const o = { kind, look };
+        if (kind === 'drift') Object.assign(o, { dyn: true, th0: Math.atan2(z, x), rho0: Math.hypot(x, z), amp, axis: cr(0, 1) < 0.5 ? 't' : 'r', om: cr(1.0, 1.6), ph: cr(0, TAU) });
+        else if (kind === 'sink') Object.assign(o, { dyn: true, y0: y, drop: 2.4, rate: lerp(1.0, 1.7, t) });
+        else if (kind === 'crumble') Object.assign(o, { dyn: true, y0: y, trig: -1, delay: lerp(0.8, 0.45, t), ft: 0, vy: 0 });
+        const pl = pillarAt(x, z, y, r, o); buildPillar(pl); list.push(pl);
+        hops.push([px, pz, x, z, Math.min(py, y)]); if (j && !first && !last && kind === 'static' && list.length % 3 === 2) spurSeeds.push({ P: pl, nx, nz, t });
+        sinceDrum = kind === 'drum' ? 0 : sinceDrum + 1; boost = kind === 'drum'; prev = pl; if (last) break;
+      }
+      if (B) hops.push([prev.cx, prev.cz, B.cx, B.cz, Math.min(prev.y, B.y)]);
+      made.push(list);
     }
-    if (y + rise > 299.2) rise = 299.0 - y;
-    let kind = 'static';
-    const nearT = prev.kind === 'temple' || nextCp - y < 3.4;
-    if (!boost && !nearT && route.length - lastSp >= 2 && y < nextCp - 7 && y < 286 && y > 6) {
-      const q = cr(0, 1), ps = t > 0.15 ? lerp(0.08, 0.24, t) : 0, pk = t > 0.3 ? lerp(0.05, 0.15, t) : 0, pd = t > 0.06 ? 0.06 : 0, pc = t > 0.4 ? lerp(0.03, 0.14, (t - 0.4) / 0.6) : 0;
-      kind = q < ps ? 'drift' : q < ps + pk ? 'sink' : q < ps + pk + pd ? 'drum' : q < ps + pk + pd + pc ? 'crumble' : 'static';
-    }
-    let r = lerp(1.75, 0.44, Math.pow(t, 0.75)) * cr(0.88, 1.15), f = lerp(0.3, 0.84, t) * cr(0.82, 1), look = 'bamboo';
-    if (kind === 'static') { const q = cr(0, 1); look = t < 0.3 ? (q < 0.55 ? 'stone' : q < 0.8 ? 'bundle' : 'bamboo') : t < 0.6 ? (q < 0.2 ? 'stone' : q < 0.45 ? 'bundle' : 'bamboo') : q < 0.12 ? 'bundle' : 'bamboo'; if (look === 'bundle') r = Math.max(0.75, r * 1.2); }
-    if (boost) r = Math.max(r * 1.3, 0.8);
-    if (kind === 'static' && !boost && t > 0.04 && cr(0, 1) < 0.16) { rise = cr(-0.25, 0.25); f = Math.min(0.9, f * 1.12); }
-    if (kind === 'drum') { r = 1.1; look = 'stone'; f *= 0.8; } else if (kind === 'drift') { r = Math.max(r, 0.6); f *= 0.7; } else if (kind === 'sink') { r = Math.max(r, 0.55); f *= 0.9; } else if (kind === 'crumble') { r = Math.max(r, 0.6); f *= 0.92; }
-    if (prev.kind === 'drift') f *= 0.8;
-    const gap = Math.max(0.55, RUN * airT(Math.max(rise, 0), boost ? BOUNCE : JUMP_V) * (boost ? 0.3 : f)), hb = r * 0.8, D = prev.hw + gap + hb;
-    y += rise;
-    let rT = rb(y) + (nearT ? 0 : 2.4 * Math.sin(wob += cr(0.25, 0.6)));
-    if (y > 284) rT = lerp(rT, wallR(th, H) + r + 0.7, clamp((y - 284) / 11, 0, 1));
-    const dr = clamp(rT - prev.rho, -D * 0.6, D * 0.6), th2 = th + DIR * Math.sqrt(D * D - dr * dr) / prev.rho, rho = prev.rho + dr;
-    const o = { kind, th: th2, rho, y, r, hw: hb, hd: hb, h: y + 46, free: true, round: true, look };
-    if (kind === 'drift') Object.assign(o, { dyn: true, th0: th2, rho0: rho, amp: lerp(0.35, 0.85, t), axis: cr(0, 1) < 0.5 ? 't' : 'r', om: cr(1.0, 1.6), ph: cr(0, TAU) });
-    else if (kind === 'sink') Object.assign(o, { dyn: true, y0: y, drop: 2.4, rate: lerp(1.0, 1.7, t) });
-    else if (kind === 'crumble') Object.assign(o, { dyn: true, y0: y, trig: -1, delay: lerp(0.8, 0.45, t), ft: 0, vy: 0 });
-    const pl = addPlat(o); buildPillar(pl); th = th2; boost = kind === 'drum'; if (kind !== 'static') lastSp = route.length; prev = pl;
+    for (let j = 0; j < 3; j++) { strands[j].push(...(made[j] || made[0])); if (B) strands[j].push(B); }
   }
-  buildSummit(th);
+  route.push(...strands[0]);
+  buildSummit(thEnd);
 }
 const PHASE_T = 2.9, PHASE_ON = 1.75;
 function generate() {
@@ -1382,7 +1407,7 @@ function tryBranch(i, perk) {
   branches.push({ i, end, plats: made });
   return true;
 }
-{ let next = 5, np = 0; for (let i = 5; i < route.length - 9; i++) { if (i < next || _br() < 0.3) continue; if (tryBranch(i, PERK_ORDER[np % PERK_ORDER.length])) { next = branches[branches.length - 1].end + 5; np++; } } }
+if (CK !== 'bamboo') { let next = 5, np = 0; for (let i = 5; i < route.length - 9; i++) { if (i < next || _br() < 0.3) continue; if (tryBranch(i, PERK_ORDER[np % PERK_ORDER.length])) { next = branches[branches.length - 1].end + 5; np++; } } }
 // ───────────────────────── course extras that need the finished route
 function koiSock(A, col) {   // a koi windsock advertises a perk route
   const F = frame(A.th, A.rho, A.y), px = A.hw - 0.18, pz = A.hd - 0.18, cc = [col.r, col.g, col.b];
@@ -1421,37 +1446,51 @@ function wallExtras() {
     buildStatic(addPlat({ kind: 'static', th, rho, y, hw: hb, hd: hb, decoy: true, look: q < 0.45 ? 'peg' : q < 0.7 ? 'pin' : 'rock' }, false));
   }
 }
-// the grove around the route: lower tops that may catch a fall, and tall wild culms further off
 function bambooFill() {
-  const rn = mulberry(808), rr = (a, b) => a + (b - a) * rn(), R = route.filter(p => p.free), rad = q => q.r || Math.min(q.hw, q.hd);
-  // a pillar is only planted where its column touches nothing, and never higher than anything the player uses nearby
-  const place = (x, z, r, a, t, catcher) => {
-    let top = 1e9;
-    for (const q of plats) { const dq = Math.hypot(q.cx - x, q.cz - z);
-      if (q.free && dq < (q.kind === 'start' ? 10 : q.kind === 'temple' ? 5.6 : rad(q) + (q.amp || 0)) + r + (catcher ? 0.06 : 0.3)) return;
-      if (!q.fill && dq < 7.5 + (q.amp || 0)) top = Math.min(top, q.y - (q.free ? 0 : q.h) - (q.kind === 'sink' ? q.drop : 0)); }
-    const wild = !catcher && top === 1e9 && rn() < 0.6; if (wild) r = rr(0.24, 0.4);
-    const y = top < 1e9 ? top - (catcher ? rr(1.3, 1.9) : rr(1.3, 5.5)) : a.y + (wild ? rr(3, 13) : -rr(3, 9)); if (y < 1.5) return;
-    const q = rn(), look = wild ? 'bamboo' : t < 0.35 ? (q < 0.4 ? 'stone' : q < 0.6 ? 'bundle' : 'bamboo') : q < 0.15 ? 'stone' : q < 0.3 ? 'bundle' : 'bamboo';
-    buildPillar(addPlat({ kind: 'static', fill: true, wild, free: true, round: true, r, hw: r * 0.8, hd: r * 0.8, y, h: y + 46, th: Math.atan2(z, x), rho: Math.hypot(x, z), look }, false));
-  };
-  // low in the grove, a shorter top waits under most gaps and just past most landings: a missed jump costs a step or two
-  for (let i = 0; i < R.length - 1; i++) {
-    const a = R[i], b = R[i + 1], t = a.y / H, dx = b.cx - a.cx, dz = b.cz - a.cz, d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d, ra = a.kind === 'start' || a.kind === 'temple' ? a.hw : rad(a), rb2 = b.kind === 'temple' ? b.hw : rad(b), gap = d - ra - rb2;
-    if (a.kind === 'drift' || b.kind === 'drift') continue;
-    if (gap > 1.2 && rn() < lerp(0.9, 0, Math.pow(t, 0.8))) { const r = Math.min(1.1, gap / 2 - 0.08), m = ra + gap / 2, o = 0; place(a.cx + ux * m - uz * o, a.cz + uz * m + ux * o, r, a, t, true); }
-    if (b.kind !== 'temple' && rn() < lerp(0.75, 0, Math.pow(t, 0.7))) { const r = rr(0.6, 1.0), m = d + rb2 + 0.12 + r, o = rr(-0.5, 0.5); place(a.cx + ux * m - uz * o, a.cz + uz * m + ux * o, r, b, t, true); }
-    if (b.kind !== 'temple' && rn() < lerp(0.75, 0, Math.pow(t, 0.7))) { const r = rr(0.6, 1.0), sgn = rn() < 0.5 ? -1 : 1, m = rb2 + 0.12 + r; place(b.cx - uz * sgn * m, b.cz + ux * sgn * m, r, b, t, true); }
+  const rn = mulberry(808 + MN), rr = (a, b) => a + (b - a) * rn();
+  // is a column here in the way of any jump on a set route? (tops well below the jump are fine: those are what catch a fall)
+  const inPath = (x, z, r, y) => { for (const h of hops) { const ax = h[2] - h[0], az = h[3] - h[1], l2 = ax * ax + az * az || 1, k = clamp(((x - h[0]) * ax + (z - h[1]) * az) / l2, 0, 1); if (Math.hypot(x - h[0] - ax * k, z - h[1] - az * k) < r + 0.8 && y > h[4] - 1.25) return true; } return false; };
+  const lookFor = t => { const q = rn(); return t < 0.4 ? (q < 0.4 ? 'stone' : q < 0.6 ? 'bundle' : 'bamboo') : q < 0.15 ? 'stone' : q < 0.3 ? 'bundle' : 'bamboo'; };
+  // koi spurs: a few tops stepping out sideways and upward from the outer strands, each a little harder than the last
+  let np = 0;
+  for (const sp of spurSeeds) {
+    if (rn() < 0.35) continue; const { P, nx, nz, t } = sp, n = t < 0.3 ? 2 : 3, list = []; let px = P.cx, pz = P.cz, py = P.y, pr = P.r, ok = true, pk = 'static';
+    for (let k = 0; k < n && ok; k++) {
+      const last = k === n - 1, q = rn(); let kind = 'static'; if (!last && t > 0.1) kind = q < 0.3 ? 'drift' : q < 0.55 ? 'sink' : q < 0.75 ? 'crumble' : 'static'; if (pk === kind && kind !== 'static') kind = 'static';
+      const r = last ? 0.7 : Math.max(0.55, lerp(1.1, 0.55, t) * rr(0.9, 1.1)), amp = kind === 'drift' ? rr(0.4, 0.7) : 0, rise = pk === 'sink' ? rr(0, 0.3) : rr(0.5, 1.1), a = Math.atan2(nz, nx) + rr(-0.5, 0.5);
+      const D = pr + r + RUN * airT(rise) * lerp(0.5, 0.72, t) * (kind === 'drift' || pk === 'drift' || pk === 'sink' ? 0.72 : 1), x = px + Math.cos(a) * D, z = pz + Math.sin(a) * D, y = py + rise;
+      if (!colFree(x, z, r + amp) || inPath(x, z, r + amp, y) || Math.hypot(x, z) < wallR(Math.atan2(z, x), H) + r + amp + 1.5 || y > H - 0.5) { ok = false; break; }
+      const o = { kind, look: kind === 'static' ? (last ? 'stone' : lookFor(t)) : 'bamboo', spur: true };
+      if (kind === 'drift') Object.assign(o, { dyn: true, th0: Math.atan2(z, x), rho0: Math.hypot(x, z), amp, axis: rn() < 0.5 ? 't' : 'r', om: rr(1.0, 1.6), ph: rr(0, TAU) });
+      else if (kind === 'sink') Object.assign(o, { dyn: true, y0: y, drop: 2.4, rate: lerp(1.0, 1.7, t) });
+      else if (kind === 'crumble') Object.assign(o, { dyn: true, y0: y, trig: -1, delay: lerp(0.7, 0.45, t), ft: 0, vy: 0 });
+      list.push([x, z, y, r, o, px, pz, py]); px = x; pz = z; py = y; pr = r; pk = kind;
+    }
+    if (!ok) continue;
+    let L; for (const [x, z, y, r, o, ax, az, ay] of list) { L = pillarAt(x, z, y, r, o); buildPillar(L); hops.push([ax, az, x, z, Math.min(ay, y)]); }
+    const perk = PERK_ORDER[np++ % PERK_ORDER.length], col = new THREE.Color(PERKS[perk].col); koiSock(P, col);
+    fishes.push({ x: L.cx, y: L.y + 1.3, z: L.cz, perk, taken: false, ph: rr(0, TAU), ...makeFish(perk, np) });
   }
-  for (const a of R) {
-    if (a.kind === 'start') continue; const t = a.y / H, n = Math.floor(lerp(5.4, 0.3, Math.pow(t, 0.7)) + rn());
-    for (let k = 0; k < n; k++) { const ang = rr(0, TAU), d = rr(rad(a) + 1.4, 13); place(a.cx + Math.cos(ang) * d, a.cz + Math.sin(ang) * d, rr(0.55, 1.25) * lerp(1, 0.7, t), a, t, false); }
+  // the rest of the grove: each new top grows beside one already standing and never more than a jump below it, so there is always a way
+  // back; level ones add routes, low ones catch falls, tall ones wall a route off. Thick near the start, sparse by the end.
+  const cand = plats.filter(q => q.round && !q.dyn && q.kind === 'static'); let made = 0;
+  for (let n = 0; n < 16000 && made < 1050; n++) {
+    const P = cand[(rn() * cand.length) | 0], t = groveT(P.rho); if (rn() > lerp(1, 0.2, t)) continue;
+    const r = rr(0.6, 1.3) * lerp(1, 0.62, t), a = rr(0, TAU), d = P.r + r + rr(0.45, 2.0), x = P.cx + Math.cos(a) * d, z = P.cz + Math.sin(a) * d, rho = Math.hypot(x, z), th = Math.atan2(z, x);
+    if (Math.abs(z) > 31 || x > GROVE_L + 6 || rho < wallR(th, H) + r + 0.6 || !colFree(x, z, r)) continue;
+    const q = rn(), y = P.y + (q < 0.5 ? rr(-0.6, 0.6) : q < 0.78 ? rr(-1.5, -0.7) : rr(1.9, 3.4)); if (y < 1.5 || y > H - 1.2 || inPath(x, z, r, y)) continue;
+    const pl = pillarAt(x, z, y, r, { look: lookFor(t), fill: true }); buildPillar(pl); cand.push(pl); made++;
+  }
+  for (let n = 0, m = 0; n < 4500 && m < 400; n++) {      // tall wild culms, leaves and all, wherever they are in nobody's way
+    const x = rr(28, GROVE_L + 15), z = rr(-42, 42), r = rr(0.24, 0.42), rho = Math.hypot(x, z), th = Math.atan2(z, x);
+    if (rho < wallR(th, H) + 2 || !colFree(x, z, r + 0.9) || inPath(x, z, r + 0.6, 1e9)) continue;
+    buildPillar(pillarAt(x, z, lerp(2, H, groveT(rho)) + rr(5, 16), r, { wild: true, fill: true })); m++;
   }
 }
 if (CK === 'wall') wallExtras(); else if (CK === 'bamboo') bambooFill();
 // route a test bot can follow that takes every hard branch
 const altRoute = (() => { const out = []; let i = 0; for (const b of branches) { while (i <= b.i) out.push(route[i++]); out.push(...b.plats); i = b.end; } while (i < route.length) out.push(route[i++]); return out; })();
-const botRoute = Q.get('bot') === '2' ? altRoute : route;
+const botRoute = CK === 'bamboo' ? strands[clamp((parseInt(Q.get('bot')) || 1) - 1, 0, 2)] : Q.get('bot') === '2' ? altRoute : route;
 
 // ───────────────────────── dressing: flags, outcrops, pines, grass, birds
 const uTime = { value: 0 };
@@ -1506,8 +1545,8 @@ function clearOfRoute(x, y, z, pad, vpad) {
 }
 { // boulders and outcrops breaking up the wall's silhouette
   const geos = [boulderGeo(1), boulderGeo(23), boulderGeo(57)], lists = [[], [], []], cA = new THREE.Color(0x77604c), cB = new THREE.Color(0xb39878), cC = new THREE.Color(0x868a94);
-  for (let n = 0; n < 2600; n++) {
-    const th = vr() * TAU, y = vrr(-18, 296), sx = vrr(1.4, 4.6), sy = vrr(1.1, 4.2), sz = vrr(0.9, 2.4), r = visR(th, y) - sz * 0.35, x = Math.cos(th) * r, z = Math.sin(th) * r;
+  for (let n = 0; n < (H < 100 ? 260 : 2600); n++) {
+    const th = vr() * TAU, y = vrr(-18, H - 4), sx = vrr(1.4, 4.6), sy = vrr(1.1, 4.2), sz = vrr(0.9, 2.4), r = visR(th, y) - sz * 0.35, x = Math.cos(th) * r, z = Math.sin(th) * r;
     if (fbm(x * 0.02, y * 0.02, z * 0.02, 2) < 0.5 || !clearOfRoute(x, y, z, 3.5 + sx, 5 + sy)) continue;
     lists[n % 3].push({ x, y, z, th, sx, sy, sz });
   }
@@ -1743,9 +1782,10 @@ function syncHud() {
 }
 function setLit(n) { temples.forEach((t, i) => { t.lit = i <= n; t.flames.forEach(f => f.visible = t.lit); }); }
 function respawn() {
-  const pl = G.cp < 0 ? route[0] : temples[G.cp].pl, w = l2w(pl, G.cp < 0 ? -2 : -1.2, 0.7);
+  const pl = G.cp < 0 ? route[0] : temples[G.cp].pl, w = l2w(pl, pl.sx ?? (G.cp < 0 ? -2 : -1.2), pl.sz ?? 0.7);
   PL.pos.set(w.x, pl.y + 0.02, w.z); PL.vel.set(0, 0, 0); PL.grounded = false; PL.ground = null; PL.coyote = 0; PL.buffer = 0; PL.lastGroundY = pl.y; PL.slowT = 0; PL.airJumped = false; PL.airPress = false; PL.safe = null; PL.below = 0;
   monk.yaw = Math.atan2(pl.sin, -pl.cos); look.h = Math.atan2(-pl.cos, pl.sin); look.p = -0.08; cam.ey = pl.y; cam.yaw = 0.25; cam.pitch = 0.22; cam.target.set(w.x, pl.y + 1.25, w.z); cam.cur = cam.dist;
+  if (GROVE) { monk.yaw = Math.atan2(-pl.cos, -pl.sin); look.h = Math.atan2(-pl.sin, -pl.cos); cam.yaw = 0; cam.pitch = 0.3; }   // the grove is crossed toward its heart, so face inward
   if (BOT) bot.last = botRoute.indexOf(pl);
 }
 function resetGame() { G.mode = MODE; G.lives = MODES[MODE].lives || 3; G.cp = -1; G.runTime = 0; G.falls = 0; G.best = 0; setLit(-1);
@@ -1755,7 +1795,7 @@ function lockPointer() { if (!TOUCH && !SHOT && !BOT && canvas.requestPointerLoc
 const STANDALONE = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
 function goFull() { if (!TOUCH || STANDALONE || SHOT || BOT || document.fullscreenElement) return; const d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if (f) { try { const p = f.call(d, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => { }); } catch (e) { } } }
 // progress is kept per mountain so a phone that drops the app in the background can pick the climb back up at the last bell
-const CKEY = (CK === 'spire' ? '' : CK + '.') + MN, SAVE_KEY = 'save' + CKEY, NOSAVE = BOT || SHOT || Q.has('y') || Q.has('walk') || Q.has('pre');
+const CKEY = (CK === 'spire' ? '' : (CK === 'bamboo' ? 'grove' : CK) + '.') + MN, SAVE_KEY = 'save' + CKEY, NOSAVE = BOT || SHOT || Q.has('y') || Q.has('walk') || Q.has('pre');
 const fmtT = s => Math.floor(s / 60) + ':' + String(Math.round(s) % 60).padStart(2, '0');
 function saveRun() { if (NOSAVE || !(G.state === 'play' || G.state === 'paused' || G.state === 'dying')) return;
   store.set(SAVE_KEY, JSON.stringify({ mode: G.mode, cp: G.cp, lives: G.lives, perks, fish: fishes.map(f => f.taken ? 1 : 0).join(''), t: Math.round(G.runTime), falls: G.falls, best: Math.round(G.best) })); }
@@ -1919,7 +1959,7 @@ function updateDyn(dt) {
 // gusts: a tangential wind that comes in pulses above each mountain's wind line. It only moves you while you are in the air.
 const WIND = { T: 9.5, on: 2.6, warn: 1.3 };
 function windAt(time, y) {
-  const k = sstep(MT.wind, MT.wind + 10, y); if (k <= 0) return 0;
+  const k = sstep(WINDY, WINDY + 10, y); if (k <= 0) return 0;
   const s = time % WIND.T - (WIND.T - WIND.on); if (s < 0) return 0;
   return k * ((Math.floor(time / WIND.T) & 1) ? 1 : -1) * Math.min(1, s / 0.35, (WIND.on - s) / 0.35);
 }
@@ -1944,7 +1984,7 @@ function stepPlayer(dt, ix, iz, jumpHeld) {
   v.y = Math.max(-50, v.y - GRAV * dt);
   if (PL.slowT > 0) { PL.slowT -= dt; if (v.y < -2.6) v.y = Math.min(-2.6, v.y + 90 * dt); }
   p.x += v.x * dt; p.y += v.y * dt; p.z += v.z * dt;
-  if (!PL.grounded && p.y > MT.wind) { const w = windAt(G.time, p.y) * MT.windV * dt; if (w) { const r = Math.hypot(p.x, p.z) || 1, tx = -p.z / r, tz = p.x / r; p.x += tx * w; p.z += tz * w; } }
+  if (!PL.grounded && p.y > WINDY) { const w = windAt(G.time, p.y) * MT.windV * dt; if (w) { const r = Math.hypot(p.x, p.z) || 1, tx = -p.z / r, tz = p.x / r; p.x += tx * w; p.z += tz * w; } }
   let landed = null;
   for (let n = 0; n < plats.length; n++) {
     const pl = plats[n]; if (pl.gone || p.y > pl.y + 1 || p.y + PH < pl.y - pl.h - 0.5) continue;
@@ -2002,7 +2042,7 @@ function setView(fp, silent) {
   try { localStorage.setItem('cloudspire.fp', fp ? '1' : ''); } catch (e) { }
   if (!silent) toast(fp ? 'First person' : 'Third person', TOUCH ? '' : 'V to switch', 1300);
 }
-$('cName').textContent = CS.name.toUpperCase(); $('cName').classList.toggle('long', CS.name.length > 10); $('cBlurb').textContent = CS.blurb; document.title = CS.name + ' — ' + CS.sub;
+document.querySelector('.mtop').textContent = H; $('cName').textContent = CS.name.toUpperCase(); $('cName').classList.toggle('long', CS.name.length > 10); $('cBlurb').textContent = CS.blurb; document.title = CS.name + ' — ' + CS.sub;
 for (const k in COURSES) { const b = document.createElement('button'); b.textContent = COURSES[k].label; b.classList.toggle('on', k === CK); $('crs').appendChild(b);
   b.onclick = () => { if (k === CK) return; store.set('c', k); $('bStart').textContent = 'Raising the mountain…'; const u = new URL(location.href); u.searchParams.delete('c'); setTimeout(() => location.replace(u.href), 60); }; }
 $('qL').onclick = () => setQuality(0, true); $('qH').onclick = () => setQuality(1, true); $('qU').onclick = () => setQuality(2, true);
@@ -2051,14 +2091,14 @@ function botInput() {
       if (tgt.kind === 'lift') go = go && rise > -0.6 && rise < 1.2;
       if (g.kind === 'spin') { const ex = tgt.cx - g.cx, ez = tgt.cz - g.cz, el = Math.hypot(ex, ez) || 1, a2 = g.ang + g.om * 0.2; go = go && Math.abs(ex * Math.sin(a2) - ez * Math.cos(a2)) / el > 0.93; }
       if (tgt.kind === 'spin') { const T = airT(Math.max(rise, 0)) * 0.8, a2 = tgt.ang + tgt.om * T, ex = g.cx - tgt.cx, ez = g.cz - tgt.cz, el = Math.hypot(ex, ez) || 1; go = go && Math.abs(ex * Math.sin(a2) - ez * Math.cos(a2)) / el > 0.95; }
-      if (p.y > MT.wind - 1 && g.kind !== 'crumble' && g.kind !== 'phase' && (windAt(G.time, 999) || windAt(G.time + 0.5, 999) || windAt(G.time + airT(Math.max(rise, 0)) + 0.2, 999))) go = false;
+      if (p.y > WINDY - 1 && g.kind !== 'crumble' && g.kind !== 'phase' && (windAt(G.time, 999) || windAt(G.time + 0.5, 999) || windAt(G.time + airT(Math.max(rise, 0)) + 0.2, 999))) go = false;
       if (tgt.kind === 'phase') { const u = (G.time + tgt.ph + airT(Math.max(rise, 0))) % PHASE_T; go = go && u > 0.1 && u < PHASE_ON - 0.75; }
       if (g.kind === 'phase' && g.warn) go = go || eg < RUN * airT(Math.max(rise, 0)) * 0.98;
     }
   }
   const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
   if (PL.grounded && g) {
-    if (g.kind === 'temple' && (p.x - g.cx) * g.cos + (p.z - g.cz) * g.sin < 0.3) return { x: g.cos, z: g.sin, jump: false };   // step out from between the columns first
+    if (g.kind === 'temple' && !g.free && (p.x - g.cx) * g.cos + (p.z - g.cz) * g.sin < 0.3) return { x: g.cos, z: g.sin, jump: false };   // step out from between the columns first
     if (!go) { const ex = tx - g.cx, ez = tz - g.cz, sw = l2w(g, clamp(ex * g.sin - ez * g.cos, -g.hw + 0.45, g.hw - 0.45), clamp(ex * g.cos + ez * g.sin, -g.hd + 0.45, g.hd - 0.45)), gx = sw.x - p.x, gz = sw.z - p.z, gd = Math.hypot(gx, gz); return gd > 0.25 ? { x: gx / gd * 0.6, z: gz / gd * 0.6, jump: false } : { x: 0, z: 0, jump: false }; }
     if (g !== SUMMIT) { const nx = p.x + ux * 0.3 - g.cx, nz = p.z + uz * 0.3 - g.cz; if (Math.abs(nx * g.sin - nz * g.cos) > g.hw || Math.abs(nx * g.cos + nz * g.sin) > g.hd) PL.buffer = 0.1; }
     return { x: ux, z: uz, jump: true };
@@ -2107,7 +2147,7 @@ function updateMonk(dt) {
 function camBlocked(x, y, z) { if (y > H + 0.5) return false; const rho = Math.hypot(x, z), th = Math.atan2(z, x); return y < H ? rho < wallR(th, y) + 0.7 : rho < wallR(th, H) + 0.3; }
 function updateCamera(dt) {
   const p = PL.pos;
-  if (G.state === 'title') { const a = G.time * 0.05 + 0.5; camera.position.set(Math.cos(a) * 265, 105, Math.sin(a) * 265); camera.lookAt(0, 150, 0); return; }
+  if (G.state === 'title') { const a = G.time * 0.05 + 0.5; if (GROVE) { camera.position.set(250 + Math.cos(a) * 300, 95, Math.sin(a) * 300); camera.lookAt(250, 15, 0); } else { camera.position.set(Math.cos(a) * 265, 105, Math.sin(a) * 265); camera.lookAt(0, 150, 0); } return; }
   if (G.fp && G.state !== 'win') {
     if (keys.KeyQ) look.h -= dt * 1.8; if (keys.KeyE) look.h += dt * 1.8;
     cam.ey = Math.abs(p.y - cam.ey) > 1.2 ? p.y : damp(cam.ey, p.y, 28, dt);
@@ -2144,14 +2184,14 @@ function updateWorld(dt) {
   for (const b of birds) { const a = b.ph + G.time * b.sp; b.g.position.set(Math.cos(a) * b.rad, b.y + Math.sin(a * 3) * 6, Math.sin(a) * b.rad); b.g.rotation.y = -a + (b.sp > 0 ? Math.PI : 0); const fl = Math.sin(G.time * 7 + b.ph) * 0.6; b.l.rotation.z = fl; b.r.rotation.z = -fl; }
   const alt = PL.pos.y, snow = sstep(150, 215, alt);
   moteUni.uCam.value.copy(camera.position); moteUni.uCol.value.setRGB(lerp(1.0, 1.0, snow), lerp(0.72, 1.0, snow), lerp(0.78, 1.0, snow));
-  const playing = G.state === 'play' || G.state === 'dying', gust = playing ? windAt(G.time, alt) : 0, ws = G.time % WIND.T - (WIND.T - WIND.on), wst = !playing || alt < MT.wind + 2 ? 0 : ws >= 0 ? 2 : ws > -WIND.warn ? 1 : 0;
+  const playing = G.state === 'play' || G.state === 'dying', gust = playing ? windAt(G.time, alt) : 0, ws = G.time % WIND.T - (WIND.T - WIND.on), wst = !playing || alt < WINDY + 2 ? 0 : ws >= 0 ? 2 : ws > -WIND.warn ? 1 : 0;
   if (wst !== windSt) { windSt = wst; $('wind').className = ['', 'warn', 'on'][wst];
     if (wst === 1) { noise(1.5, 520, 0.09, 'bandpass', 2); if (!windTold) { windTold = true; toast('The wind is rising', 'Wait for the lull before you leap', 3600); } } }
   if (gust) { const p = PL.pos, r = Math.hypot(p.x, p.z) || 1, tx = -p.z / r * gust, tz = p.x / r * gust;
     for (let i = 0; i < 2; i++) spawn(p.x + (Math.random() - .5) * 12 - tx * 4, p.y + Math.random() * 5 - 1, p.z + (Math.random() - .5) * 12 - tz * 4, tx * 17, (Math.random() - .5), tz * 17, 0.5, 0.09, 1, 1, 1, 0.45, 0, 0); }
   if (A.ctx) { const t = clamp(alt / H, 0, 1); A.windG.gain.value = 0.03 + t * 0.09 + (PL.vel.y < -12 ? 0.12 : 0) + Math.abs(gust) * 0.22; A.windF.frequency.value = 320 + t * 500 + Math.abs(gust) * 260; }
   sky.position.copy(camera.position);
-  _o.copy(G.state === 'title' ? _o.set(0, 150, 0) : PL.pos); sun.target.position.copy(_o); sun.position.copy(_o).addScaledVector(SUN_DIR, 240);
+  _o.copy(G.state === 'title' ? (GROVE ? _o.set(250, 20, 0) : _o.set(0, 150, 0)) : PL.pos); sun.target.position.copy(_o); sun.position.copy(_o).addScaledVector(SUN_DIR, 240);
   const ai = Math.max(0, Math.round(alt)); if (ai !== hudAlt) { hudAlt = ai; $('altn').textContent = ai; const pc = clamp(alt / H, 0, 1) * 100 + '%'; $('mfill').style.height = pc; $('mme').style.bottom = pc; }
 }
 
@@ -2215,7 +2255,7 @@ function tick(now) {
 }
 requestAnimationFrame(tick);
 if (Q.has('dbg')) { const pre = document.createElement('pre'); pre.id = 'dbg'; document.body.appendChild(pre); setInterval(() => { pre.textContent = JSON.stringify({ p: PL.pos.toArray().map(v => +v.toFixed(2)), c: camera.position.toArray().map(v => +v.toFixed(2)), st: G.state, t: +G.time.toFixed(2), fr: frameN, pre: preStat, lives: G.lives, gr: PL.grounded }); }, 200); }
-window.__game = { G, PL, route, plats, temples, cam, simStep, STEP, keys };
+window.__game = { G, PL, route, botRoute, plats, temples, cam, simStep, STEP, keys };
 </script>
 </body>
 </html>

@@ -4,10 +4,10 @@ A 3D jumping puzzle in a single HTML file, built with three.js.
 
 **Play: https://chixaelm.github.io/cloudspire/**
 
-Climb 300 m as a small monk, ringing ten temple bells on the way. Three courses, picked on the title screen:
+Climb as a small monk, ringing ten temple bells on the way. Three courses, picked on the title screen:
 
 - **Spire**: platforms winding round a mountain that leans back at the foot and overhangs at the top.
-- **Bamboo**: stone columns and giant bamboo spiralling in toward a central rock. The tops shrink, sway and sink as you climb.
+- **Bamboo**: a wide grove of stone columns and giant bamboo, crossed on the tops toward a shrine rock. Between every pair of bells there are several lines (solid, swaying, sinking, drum-thrown) and a field of loose tops between them, so you choose your own way; tops too tall to reach act as walls.
 - **Wall**: a cliff of pegs that goes from slab to vertical to overhang. Drums bounce you upward and turn the route.
 
 A fall is not instantly fatal. You drop, slide down the slab if there is one, and stand up wherever you land, which low down is usually a rung or two below and high up can be most of the mountain. Falling into the cloud sea costs one of your three lives and returns you to the last bell; losing all three sends you back to the foot. Glowing spirit stones mark harder side routes, each ending in a koi that banks a one-use perk (slow fall, double jump, undo, extra life).
